@@ -1,21 +1,4 @@
 ###################################################################################
-##                                            __ _      _     _                  ##
-##                                           / _(_)    | |   | |                 ##
-##                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 ##
-##               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 ##
-##              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 ##
-##               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 ##
-##                  | |                                                          ##
-##                  |_|                                                          ##
-##                                                                               ##
-##                                                                               ##
-##              Peripheral-NTM for MPSoC                                         ##
-##              Neural Turing Machine for MPSoC                                  ##
-##                                                                               ##
-###################################################################################
-
-###################################################################################
-##                                                                               ##
 ## Copyright (c) 2022-2023 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
@@ -42,43 +25,372 @@
 ##                                                                               ##
 ###################################################################################
 
-import random
+"""Three-port BackBone MPRAM self-test."""
 
-from scalar import peripheral_scalar_adder as scalar_adder
-from scalar import peripheral_scalar_subtractor as scalar_subtractor
-from scalar import peripheral_scalar_multiplier as scalar_multiplier
-from scalar import peripheral_scalar_divider as scalar_divider
+from pathlib import Path
+import sys
 
-def test_scalar_adder():
+# Load the matching model without depending on the current working directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'library' / 'core' / 'bb'))
 
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_adder.peripheral_scalar_adder(data_a_in, data_b_in) == data_a_in + data_b_in
-
-def test_scalar_subtractor():
-
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_subtractor.peripheral_scalar_subtractor(data_a_in, data_b_in) == data_a_in - data_b_in
-
-def test_scalar_multiplier():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_multiplier.peripheral_scalar_multiplier(data_a_in, data_b_in) == data_a_in * data_b_in
-
-def test_scalar_divider():
-  
-  data_a_in = random.random()
-  data_b_in = random.random()
-
-  assert scalar_divider.peripheral_scalar_divider(data_a_in, data_b_in) == data_a_in / data_b_in
+from peripheral_design import PeripheralDesign
 
 
-test_scalar_adder()
-test_scalar_subtractor()
-test_scalar_multiplier()
-test_scalar_divider()
+def self_test():
+    ram = PeripheralDesign(base_addr=384, depth_words=7, ports=3)
+    # Format: requests by port, expected responses by port, shared reset.
+    cycles = [
+        # Initialize the memory and reset all interfaces.
+        (
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            True,
+        ),
+        (
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            True,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=192, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=194, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=196, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=0),
+                dict(per_dout=0),
+                dict(per_dout=0),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=193, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=195, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=197, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=0),
+                dict(per_dout=0),
+                dict(per_dout=0),
+            ),
+            False,
+        ),
+
+        # Different ports write distinct addresses on the same clock.
+        (
+            (
+                dict(per_en=1, per_addr=192, per_we=3, per_din=22136),
+                dict(per_en=1, per_addr=194, per_we=3, per_din=61185),
+                dict(per_en=1, per_addr=196, per_we=3, per_din=52137),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=193, per_we=3, per_din=4660),
+                dict(per_en=1, per_addr=195, per_we=3, per_din=43981),
+                dict(per_en=1, per_addr=197, per_we=3, per_din=61677),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=196, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=192, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=194, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=52137),
+                dict(per_dout=22136),
+                dict(per_dout=61185),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=197, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=193, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=195, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=61677),
+                dict(per_dout=4660),
+                dict(per_dout=43981),
+            ),
+            False,
+        ),
+
+        # The lowest numbered port wins a full-word collision.
+        (
+            (
+                dict(per_en=1, per_addr=198, per_we=3, per_din=13124),
+                dict(per_en=1, per_addr=198, per_we=3, per_din=30600),
+                dict(per_en=1, per_addr=198, per_we=3, per_din=48076),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=199, per_we=3, per_din=4386),
+                dict(per_en=1, per_addr=199, per_we=3, per_din=21862),
+                dict(per_en=1, per_addr=199, per_we=3, per_din=39338),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(),
+                dict(),
+                dict(per_en=1, per_addr=198, per_we=0, per_din=0),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(per_dout=13124),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(),
+                dict(),
+                dict(per_en=1, per_addr=199, per_we=0, per_din=0),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(per_dout=4386),
+            ),
+            False,
+        ),
+
+        # Overlapping byte writes merge the lanes that have different destinations.
+        (
+            (
+                dict(per_en=1, per_addr=198, per_we=2, per_din=43520),
+                dict(per_en=1, per_addr=198, per_we=3, per_din=41394),
+                dict(),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(),
+                dict(),
+                dict(per_en=1, per_addr=199, per_we=3, per_din=50132),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=196, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=198, per_we=0, per_din=0),
+                dict(),
+            ),
+            (
+                dict(per_dout=52137),
+                dict(per_dout=43698),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=197, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=199, per_we=0, per_din=0),
+                dict(),
+            ),
+            (
+                dict(per_dout=61677),
+                dict(per_dout=50132),
+                dict(),
+            ),
+            False,
+        ),
+
+        # Read-before-write uses the pre-edge word on every reading port.
+        (
+            (
+                dict(per_en=1, per_addr=198, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=198, per_we=3, per_din=61441),
+                dict(per_en=1, per_addr=198, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=43698),
+                dict(),
+                dict(per_dout=43698),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=199, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=199, per_we=3, per_din=48879),
+                dict(per_en=1, per_addr=199, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=50132),
+                dict(),
+                dict(per_dout=50132),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=198, per_we=0, per_din=0),
+                dict(),
+                dict(per_en=1, per_addr=204, per_we=3, per_din=48879),
+            ),
+            (
+                dict(per_dout=61441),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=199, per_we=0, per_din=0),
+                dict(),
+                dict(per_en=1, per_addr=205, per_we=3, per_din=57005),
+            ),
+            (
+                dict(per_dout=48879),
+                dict(),
+                dict(),
+            ),
+            False,
+        ),
+
+        # An error on one port does not block a different valid transfer.
+        (
+            (
+                dict(per_en=1, per_addr=206, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=204, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=202, per_we=3, per_din=43690),
+            ),
+            (
+                dict(per_dout=0),
+                dict(per_dout=48879),
+                dict(),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=207, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=205, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=203, per_we=3, per_din=43690),
+            ),
+            (
+                dict(per_dout=0),
+                dict(per_dout=57005),
+                dict(),
+            ),
+            False,
+        ),
+
+        # Reset clears the bus interfaces while preserving stored data.
+        (
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            (
+                dict(),
+                dict(),
+                dict(),
+            ),
+            True,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=198, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=204, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=202, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=61441),
+                dict(per_dout=48879),
+                dict(per_dout=43690),
+            ),
+            False,
+        ),
+        (
+            (
+                dict(per_en=1, per_addr=199, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=205, per_we=0, per_din=0),
+                dict(per_en=1, per_addr=203, per_we=0, per_din=0),
+            ),
+            (
+                dict(per_dout=48879),
+                dict(per_dout=57005),
+                dict(per_dout=43690),
+            ),
+            False,
+        ),
+    ]
+
+    for cycle, (requests, expected, reset) in enumerate(cycles):
+        observed = ram.tick(requests, reset=reset)
+        for port, checks in enumerate(expected):
+            for field, value in checks.items():
+                assert observed[port][field] == value, (
+                    f'Cycle {cycle}, port {port}: {field} expected {value:#x}, '
+                    f'got {observed[port][field]:#x}'
+                )
+    assert ram.cycle == len(cycles)
+    print('BackBone MPRAM tests passed')
+
+
+if __name__ == '__main__':
+    self_test()
