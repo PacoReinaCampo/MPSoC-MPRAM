@@ -1,47 +1,42 @@
-digraph behavioral_state_tl {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  REQUEST [label="REQUEST"];
-  ADDRESS_PHASE [label="ADDRESS\nPHASE"];
-  DATA_PHASE [label="DATA\nPHASE"];
-  RESPONSE [label="RESPONSE"];
-  ERROR [label="ERROR"];
+digraph "TL_MPRAM_State machine diagram" {
+ graph [rankdir=TB,bgcolor="white",pad=.25,nodesep=.42,ranksep=.6,fontname="DejaVu Sans",fontsize=19,labelloc=t,label="TL MPRAM | State machine diagram"];
+ node [shape=box,style="rounded,filled",fillcolor="#F0F5FA",color="#40566D",fontname="DejaVu Sans",fontsize=10,margin=".13,.09"];
+ edge [color="#506477",fontname="DejaVu Sans",fontsize=9,arrowsize=.75];
+subgraph cluster_p0 { label="Port 0: independent TileLink TL-UL controller"; color="#AABBCD"; style=rounded;
+p0_init [label="",shape=circle,width=.15,height=.15,label="",fillcolor="#40566D",fixedsize=true];
+p0_init -> p0_IDLE [label=""];
+p0_IDLE [label="IDLE",style="rounded,filled"];
+p0_ISSUE [label="ISSUE",style="rounded,filled"];
+p0_HOLD_D [label="HOLD_D",style="rounded,filled"];
+p0_IDLE -> p0_ISSUE [label="A_VALID & A_READY / capture"];
+p0_ISSUE -> p0_HOLD_D [label="valid / issue once"];
+p0_ISSUE -> p0_HOLD_D [label="invalid / denied, no access"];
+p0_HOLD_D -> p0_HOLD_D [label="!D_READY; stable D"];
+p0_HOLD_D -> p0_IDLE [label="D_VALID & D_READY"];
+}
+subgraph cluster_p1 { label="Port 1: independent TileLink TL-UL controller"; color="#AABBCD"; style=rounded;
+p1_init [label="",shape=circle,width=.15,height=.15,label="",fillcolor="#40566D",fixedsize=true];
+p1_init -> p1_IDLE [label=""];
+p1_IDLE [label="IDLE",style="rounded,filled"];
+p1_ISSUE [label="ISSUE",style="rounded,filled"];
+p1_HOLD_D [label="HOLD_D",style="rounded,filled"];
+p1_IDLE -> p1_ISSUE [label="A_VALID & A_READY / capture"];
+p1_ISSUE -> p1_HOLD_D [label="valid / issue once"];
+p1_ISSUE -> p1_HOLD_D [label="invalid / denied, no access"];
+p1_HOLD_D -> p1_HOLD_D [label="!D_READY; stable D"];
+p1_HOLD_D -> p1_IDLE [label="D_VALID & D_READY"];
+}
+subgraph cluster_core { label="Shared array: conceptual per-edge resolution, not serialized hardware FSM"; color="#AABBCD"; style=rounded;
+core_init [label="",shape=circle,width=.15,height=.15,label="",fillcolor="#40566D",fixedsize=true];
+core_init -> core_OBSERVE [label=""];
+core_OBSERVE [label="OBSERVE",style="rounded,filled"];
+core_RESOLVE [label="RESOLVE",style="rounded,filled"];
+core_COMMIT [label="COMMIT",style="rounded,filled"];
+core_OBSERVE -> core_RESOLVE [label="gather all valid per-port operations"];
+core_RESOLVE -> core_COMMIT [label="compute lane winners; snapshot old read words"];
+core_COMMIT -> core_OBSERVE [label="common clock edge / update each winning byte"];
+}
+rules [label="TileLink TL-UL | 256 x 32 bits = 1024 bytes | registered read; synchronous byte\nwrite\nWindow: 0x40000000..0x400003FF (byte addresses). Little-endian. Reset clears\ncontrol, not memory contents.\nTL-UL single-beat Get/PutFullData/PutPartialData. Sizes 0..2 naturally aligned; Get\nand PutFullData mask equals addressed lanes; PutPartialData mask subset (zero\nno-op). Reject corrupt write data without commit; A_PARAM=0. No atomic, coherent or\nmultibeat operations. Unsupported opcodes outside contract.\nDenied Get: AccessAckData, D_DENIED=1 and D_CORRUPT=1. Denied Put: AccessAck,\nD_DENIED=1, D_CORRUPT=0.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nSynchronous reads sample the pre-edge word (READ_FIRST), even during a write.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+core_COMMIT -> rules [label="",style=invis];
 
-  // Transiciones
-  IDLE -> REQUEST [label="Request\nFrom CPU"];
-  REQUEST -> ADDRESS_PHASE [label="Address\nPhase"];
-  ADDRESS_PHASE -> DATA_PHASE [label="Address\nAcknowledge"];
-  ADDRESS_PHASE -> ERROR [label="Address\nError"];
-  DATA_PHASE -> RESPONSE [label="Data\nAcknowledge"];
-  DATA_PHASE -> ERROR [label="Data\nError"];
-  RESPONSE -> IDLE [label="Reset"];
-  ERROR -> IDLE [label="Reset"];
-  
-  // Subestados de la fase de dirección
-  subgraph cluster_address_phase {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS_REQUEST [label="ADDRESS\nREQUEST"];
-    WAIT_ADDRESS -> ADDRESS_REQUEST [label="Start"];
-    ADDRESS_REQUEST -> ADDRESS_PHASE [label="Address\nRequest"];
-    ADDRESS_PHASE -> WAIT_ADDRESS [label="Reset"];
-  }
-
-  // Subestados de la fase de datos
-  subgraph cluster_data_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_DATA [label="WAIT"];
-    DATA_REQUEST [label="DATA\nREQUEST"];
-    WAIT_DATA -> DATA_REQUEST [label="Start"];
-    DATA_REQUEST -> DATA_PHASE [label="Data\nRequest"];
-    DATA_PHASE -> WAIT_DATA [label="Reset"];
-  }
 }

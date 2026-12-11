@@ -1,22 +1,29 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "AXI4_MPRAM_Communication diagram" {
+ graph [rankdir=TB,bgcolor="white",pad=.25,nodesep=.42,ranksep=.6,fontname="DejaVu Sans",fontsize=19,labelloc=t,label="AXI4 MPRAM | Communication diagram"];
+ node [shape=box,style="rounded,filled",fillcolor="#F0F5FA",color="#40566D",fontname="DejaVu Sans",fontsize=10,margin=".13,.09"];
+ edge [color="#506477",fontname="DejaVu Sans",fontsize=9,arrowsize=.75];
+h0 [label="host0 : BusMaster"];
+h1 [label="host1 : BusMaster"];
+p0 [label="port0 : AXI4Target"];
+p1 [label="port1 : AXI4Target"];
+c [label="resolver : CollisionResolver"];
+m [label="mem : SharedStaticRAM"];
+r0 [label="result0 : ResponseLatch"];
+r1 [label="result1 : ResponseLatch"];
+h0 -> p0 [label="1a: AWADDR=A, AWID=3, AWLEN=0, AWSIZE=2; WDATA=0000AA00, WSTRB=2, WLAST=1"];
+h1 -> p1 [label="1b: AWADDR=A, AWID=4, AWLEN=0, AWSIZE=2; WDATA=0000BBDD, WSTRB=3, WLAST=1"];
+p0 -> c [label="2a: index 0, mask 2"];
+p1 -> c [label="2b: index 0, mask 3"];
+c -> m [label="3: resolve lane 1 to P0; lane 0 to P1"];
+m -> r0 [label="4a: independent result"];
+m -> r1 [label="4b: independent result"];
+r0 -> p0 [label="5a: own response"];
+r1 -> p1 [label="5b: own response"];
+p0 -> h0 [label="6a: BVALID & BREADY or RVALID & RREADY; return saved ID; RLAST=1"];
+p1 -> h1 [label="6b: BVALID & BREADY or RVALID & RREADY; return saved ID; RLAST=1"];
+example [label="Same-edge writes: initial 0x11223344 -> 0x1122AADD.\nMessages 1a/1b and 2a/2b are independent; numbering does not impose a serial order.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+rules [label="AMBA AXI4 | 256 x 32 bits = 1024 bytes | registered read; synchronous byte write\nWindow: 0x40000000..0x400003FF (byte addresses). Little-endian. Reset clears\ncontrol, not memory contents.\nSingle-beat aligned 32-bit subset: AxLEN=0, AxSIZE=2, AxLOCK=0, WLAST=1. Bursts,\nexclusives and narrow AxSIZE are outside the supported contract. Byte writes via\nWSTRB; zero strobe is a successful no-op. One transaction slot per port; hold B/R\nstable under backpressure.\nInvalid single-beat address: DECERR for window miss, SLVERR for misalignment. Hold\nresponse until READY.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nSynchronous reads sample the pre-edge word (READ_FIRST), even during a write.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+m -> example [label="",style=invis];
+example -> rules [label="",style=invis];
+
 }

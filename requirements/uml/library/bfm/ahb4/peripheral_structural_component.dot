@@ -1,22 +1,39 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "AHB4_MPRAM_Component diagram" {
+ graph [rankdir=TB,bgcolor="white",pad=.25,nodesep=.42,ranksep=.6,fontname="DejaVu Sans",fontsize=19,labelloc=t,label="AHB4 MPRAM | Component diagram"];
+ node [shape=box,style="rounded,filled",fillcolor="#F0F5FA",color="#40566D",fontname="DejaVu Sans",fontsize=10,margin=".13,.09"];
+ edge [color="#506477",fontname="DejaVu Sans",fontsize=9,arrowsize=.75];
+host0 [label="<<external component>>\nBus master 0"];
+host1 [label="<<external component>>\nBus master 1"];
+subgraph cluster_device { label="<<component>> MPRAM"; color="#AABBCD"; style=rounded;
+subgraph cluster_p0 { label="Port 0"; color="#AABBCD"; style=rounded;
+t0 [label="<<component>>\nAHB4 target"];
+d0 [label="<<component>>\nAddress / byte decoder"];
+r0 [label="<<component>>\nResponse latch"];
+t0 -> d0 [label="request"];
+r0 -> t0 [label="own response"];
+}
+subgraph cluster_p1 { label="Port 1"; color="#AABBCD"; style=rounded;
+t1 [label="<<component>>\nAHB4 target"];
+d1 [label="<<component>>\nAddress / byte decoder"];
+r1 [label="<<component>>\nResponse latch"];
+t1 -> d1 [label="request"];
+r1 -> t1 [label="own response"];
+}
+resolve [label="<<component>>\nPer-word / per-byte collision resolver"];
+array [label="<<component>>\nShared array 256 x 32"];
+resolve -> array [label="merged writes at common edge"];
+d0 -> resolve [label="write index / data / mask"];
+d0 -> array [label="read index"];
+array -> r0 [label="read data"];
+d0 -> r0 [label="local status / valid"];
+d1 -> resolve [label="write index / data / mask"];
+d1 -> array [label="read index"];
+array -> r1 [label="read data"];
+d1 -> r1 [label="local status / valid"];
+}
+host0 -> t0 [label="AMBA AHB-Lite",dir=both];
+host1 -> t1 [label="AMBA AHB-Lite",dir=both];
+rules [label="AMBA AHB-Lite | 256 x 32 bits = 1024 bytes | registered read; synchronous byte write\nWindow: 0x40000000..0x400003FF (byte addresses). Little-endian. Reset clears\ncontrol, not memory contents.\nNONSEQ/SINGLE only; byte, halfword and word sizes (HSIZE 0..2), naturally aligned.\nNo locked or burst transactions. Derive write byte enables from HSIZE and address.\nDuring completion latch next valid address if HREADY=1. HPROT is not used for access\npolicy.\nHRESP=ERROR for two cycles: HREADYOUT=0 then 1.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nSynchronous reads sample the pre-edge word (READ_FIRST), even during a write.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+array -> rules [label="",style=invis];
+
 }

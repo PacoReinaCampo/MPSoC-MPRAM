@@ -1,22 +1,47 @@
-digraph finite_state_machine {
-	fontname="Helvetica,Arial,sans-serif"
-	node [fontname="Helvetica,Arial,sans-serif"]
-	edge [fontname="Helvetica,Arial,sans-serif"]
-	rankdir=LR;
-	node [shape = doublecircle]; 0 3 4 8;
-	node [shape = circle];
-	0 -> 2 [label = "SS(B)"];
-	0 -> 1 [label = "SS(S)"];
-	1 -> 3 [label = "S($end)"];
-	2 -> 6 [label = "SS(b)"];
-	2 -> 5 [label = "SS(a)"];
-	2 -> 4 [label = "S(A)"];
-	5 -> 7 [label = "S(b)"];
-	5 -> 5 [label = "S(a)"];
-	6 -> 6 [label = "S(b)"];
-	6 -> 5 [label = "S(a)"];
-	7 -> 8 [label = "S(b)"];
-	7 -> 5 [label = "S(a)"];
-	8 -> 6 [label = "S(b)"];
-	8 -> 5 [label = "S(a)"];
+digraph "WB_MPRAM_Composite structure diagram" {
+ graph [rankdir=TB,bgcolor="white",pad=.25,nodesep=.42,ranksep=.6,fontname="DejaVu Sans",fontsize=19,labelloc=t,label="WB MPRAM | Composite structure diagram"];
+ node [shape=box,style="rounded,filled",fillcolor="#F0F5FA",color="#40566D",fontname="DejaVu Sans",fontsize=10,margin=".13,.09"];
+ edge [color="#506477",fontname="DejaVu Sans",fontsize=9,arrowsize=.75];
+h0 [label="master0 : Initiator"];
+h1 [label="master1 : Initiator"];
+clk [label="CLK_I / RST_I",shape=plaintext];
+subgraph cluster_device { label="mp : MPRAMPeripheral (PORTS = 2 example)"; color="#AABBCD"; style=rounded;
+subgraph cluster_port0 { label="port[0] : MemoryPort"; color="#AABBCD"; style=rounded;
+bus0 [label="p0 : WBTarget",shape=component];
+dec0 [label="dec0 : AddressDecoder"];
+resp0 [label="rsp0 : ResponseLatch"];
+bus0 -> dec0 [label="address / data / control"];
+resp0 -> bus0 [label="data / status"];
+}
+subgraph cluster_port1 { label="port[1] : MemoryPort"; color="#AABBCD"; style=rounded;
+bus1 [label="p1 : WBTarget",shape=component];
+dec1 [label="dec1 : AddressDecoder"];
+resp1 [label="rsp1 : ResponseLatch"];
+bus1 -> dec1 [label="address / data / control"];
+resp1 -> bus1 [label="data / status"];
+}
+resolve [label="resolve : CollisionResolver\nLOWEST_PORT_INDEX per byte"];
+mem [label="mem : StaticRAM[256]\n32-bit words; shared storage"];
+resolve -> mem [label="winning WE / DIN per word"];
+dec0 -> resolve [label="wr0: index / CE / WE[3:0] / DIN"];
+dec0 -> mem [label="rd0: index / CE"];
+mem -> resp0 [label="DOUT0[31:0]"];
+dec0 -> resp0 [label="status / selected"];
+dec1 -> resolve [label="wr1: index / CE / WE[3:0] / DIN"];
+dec1 -> mem [label="rd1: index / CE"];
+mem -> resp1 [label="DOUT1[31:0]"];
+dec1 -> resp1 [label="status / selected"];
+}
+h0 -> bus0 [label="bus port 0",dir=both];
+h1 -> bus1 [label="bus port 1",dir=both];
+clk -> resolve [label="common clock / reset"];
+clk -> bus0 [label="common clock / reset"];
+clk -> bus1 [label="common clock / reset"];
+pins [label="Signals replicated independently for each port p:\nADR_I[31:0] CYC_I STB_I WE_I SEL_I[3:0] DAT_I[31:0]\nDAT_O[31:0] ACK_O ERR_O",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+bus0 -> pins [label="",style=dashed,arrowhead=none];
+map [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#AABBCD"><TR><TD COLSPAN="2" BGCOLOR="#DCE8F3"><B>Shared address window (identical on every port; no control registers)</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#DCE8F3"><B>Parameter</B></TD><TD ALIGN="LEFT" BGCOLOR="#DCE8F3"><B>Value</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">PORTS</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">2 default; configurable &gt;= 2</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">BASE_ADDR</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0x40000000</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">LAST_ADDR</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0x400003FF</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">DEPTH</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">256</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">DATA_WIDTH</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">32</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">BYTE_LANES</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">4</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">INDEX</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">floor((byte_address - BASE_ADDR) / 4)</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">Capacity</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1024 bytes total, not per port</TD></TR></TABLE>>];
+mem -> map [label="",style=invis];
+rules [label="Wishbone B4 Classic | 256 x 32 bits = 1024 bytes | registered read; synchronous byte\nwrite\nWindow: 0x40000000..0x400003FF (byte addresses). Little-endian. Reset clears\ncontrol, not memory contents.\nClassic single-beat profile, byte addressing with aligned 32-bit addresses. SEL\nselects byte lanes; read returns selected lanes with others zero. Zero select write\nno-op. Master holds CYC/STB to termination; early withdrawal outside contract; no\npipelined CTI/BTE.\nERR_O=1, ACK_O=0 for invalid access; no memory operation.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nSynchronous reads sample the pre-edge word (READ_FIRST), even during a write.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+map -> rules [label="",style=invis];
+
 }

@@ -1,64 +1,40 @@
-digraph behavioral_state_wb {
-  node [shape = circle, style=filled, fillcolor=lightblue];
-  
-  // Estados
-  IDLE [label="IDLE"];
-  ADDRESS_PHASE [label="ADDRESSESS\nPHASE"];
-  DATA_PHASE [label="DATA\nPHASE"];
-  ACK_PHASE [label="ACKNOWLEDGE\nPHASE"];
-  ERROR [label="ERROR"];
+digraph "WB_MPRAM_State machine diagram" {
+ graph [rankdir=TB,bgcolor="white",pad=.25,nodesep=.42,ranksep=.6,fontname="DejaVu Sans",fontsize=19,labelloc=t,label="WB MPRAM | State machine diagram"];
+ node [shape=box,style="rounded,filled",fillcolor="#F0F5FA",color="#40566D",fontname="DejaVu Sans",fontsize=10,margin=".13,.09"];
+ edge [color="#506477",fontname="DejaVu Sans",fontsize=9,arrowsize=.75];
+subgraph cluster_p0 { label="Port 0: independent Wishbone B4 Classic controller"; color="#AABBCD"; style=rounded;
+p0_init [label="",shape=circle,width=.15,height=.15,label="",fillcolor="#40566D",fixedsize=true];
+p0_init -> p0_IDLE [label=""];
+p0_IDLE [label="IDLE",style="rounded,filled"];
+p0_ISSUE [label="ISSUE",style="rounded,filled"];
+p0_RESPONSE [label="RESPONSE",style="rounded,filled"];
+p0_IDLE -> p0_ISSUE [label="CYC & STB / capture"];
+p0_ISSUE -> p0_RESPONSE [label="valid / issue once"];
+p0_ISSUE -> p0_RESPONSE [label="invalid / ERR, no access"];
+p0_RESPONSE -> p0_IDLE [label="CYC & STB & (ACK or ERR) / retire"];
+}
+subgraph cluster_p1 { label="Port 1: independent Wishbone B4 Classic controller"; color="#AABBCD"; style=rounded;
+p1_init [label="",shape=circle,width=.15,height=.15,label="",fillcolor="#40566D",fixedsize=true];
+p1_init -> p1_IDLE [label=""];
+p1_IDLE [label="IDLE",style="rounded,filled"];
+p1_ISSUE [label="ISSUE",style="rounded,filled"];
+p1_RESPONSE [label="RESPONSE",style="rounded,filled"];
+p1_IDLE -> p1_ISSUE [label="CYC & STB / capture"];
+p1_ISSUE -> p1_RESPONSE [label="valid / issue once"];
+p1_ISSUE -> p1_RESPONSE [label="invalid / ERR, no access"];
+p1_RESPONSE -> p1_IDLE [label="CYC & STB & (ACK or ERR) / retire"];
+}
+subgraph cluster_core { label="Shared array: conceptual per-edge resolution, not serialized hardware FSM"; color="#AABBCD"; style=rounded;
+core_init [label="",shape=circle,width=.15,height=.15,label="",fillcolor="#40566D",fixedsize=true];
+core_init -> core_OBSERVE [label=""];
+core_OBSERVE [label="OBSERVE",style="rounded,filled"];
+core_RESOLVE [label="RESOLVE",style="rounded,filled"];
+core_COMMIT [label="COMMIT",style="rounded,filled"];
+core_OBSERVE -> core_RESOLVE [label="gather all valid per-port operations"];
+core_RESOLVE -> core_COMMIT [label="compute lane winners; snapshot old read words"];
+core_COMMIT -> core_OBSERVE [label="common clock edge / update each winning byte"];
+}
+rules [label="Wishbone B4 Classic | 256 x 32 bits = 1024 bytes | registered read; synchronous byte\nwrite\nWindow: 0x40000000..0x400003FF (byte addresses). Little-endian. Reset clears\ncontrol, not memory contents.\nClassic single-beat profile, byte addressing with aligned 32-bit addresses. SEL\nselects byte lanes; read returns selected lanes with others zero. Zero select write\nno-op. Master holds CYC/STB to termination; early withdrawal outside contract; no\npipelined CTI/BTE.\nERR_O=1, ACK_O=0 for invalid access; no memory operation.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nSynchronous reads sample the pre-edge word (READ_FIRST), even during a write.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+core_COMMIT -> rules [label="",style=invis];
 
-  // Transiciones
-  IDLE -> ADDRESS_PHASE [label="Address\nRequest"];
-  ADDRESS_PHASE -> DATA_PHASE [label="Address\nAcknowledge"];
-  ADDRESS_PHASE -> ERROR [label="Address\nError"];
-  DATA_PHASE -> ACK_PHASE [label="Data\nAcknowledge"];
-  DATA_PHASE -> ERROR [label="Data\nError"];
-  ACK_PHASE -> IDLE [label="ACK"];
-  ACK_PHASE -> ERROR [label="ACK\nError"];
-  ERROR -> IDLE [label="Reset"];
-
-  // Subestados de la fase de datos
-  subgraph cluster_data_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT [label="WAIT"];
-    WRITE [label="WRITE"];
-    READ [label="READ"];
-    ERROR -> WAIT [label="Reset"];
-    DATA_PHASE -> WAIT [label="Start"];
-    WAIT -> WRITE [label="Write\nRequest"];
-    WAIT -> READ [label="Read\nRequest"];
-    WRITE -> WAIT [label="Write\nAcknowledge"];
-    READ -> WAIT [label="Read\nAcknowledge"];
-  }
-
-  // Subestados de la fase de dirección
-  subgraph cluster_address_phase {
-    label = " ADDRESS PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ADDRESS [label="WAIT"];
-    ADDRESS [label="ADDRESSESS"];
-    ERROR -> WAIT_ADDRESS [label="Reset"];
-    ADDRESS_PHASE -> WAIT_ADDRESS [label="Start"];
-    WAIT_ADDRESS -> ADDRESS [label="Address\nRequest"];
-    ADDRESS -> ADDRESS_PHASE [label="Address\nAcknowledge"];
-  }
-
-  // Subestados de la fase de ACK
-  subgraph cluster_ack_phase {
-    label = " DATA PHASE";
-    style = rounded;
-    color = lightgrey;
-    node [shape=ellipse, style=filled, fillcolor=lightgrey];
-    WAIT_ACK [label="WAIT"];
-    ACK [label="ACKNOWLEDGE"];
-    ERROR -> WAIT_ACK [label="Reset"];
-    ACK_PHASE -> WAIT_ACK [label="Start"];
-    WAIT_ACK -> ACK [label="ACK"];
-  }
 }

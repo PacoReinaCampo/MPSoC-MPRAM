@@ -1,24 +1,29 @@
-digraph structural_class_wb {
-  // wb bus node
-  wb_bus [label="{wb bus|+ ClockFrequency : int|+ DataWidth : int|+ SupportsBurst : bool|+ SupportsMultiMaster : bool|+ SupportsProtocols : bool}" shape=record];
-  
-  // wb Master node
-  wbMaster [label="{wbMaster|+ ID : int|+ Priority : int}" shape=record];
-  
-  // wb Slave node
-  wbSlave [label="{wbSlave|+ ID : int}" shape=record];
-  
-  // wb bus to wb Master relationship
-  wb_bus -> wbMaster [label="Controls"];
-  
-  // wb bus to wb Slave relationship
-  wb_bus -> wbSlave [label="Connected to"];
-  
-  // Additional attributes for wb Master
-  wbMaster -> wb_Arbitration [label="Uses"];
-  wb_Arbitration [label="{wb_Arbitration|+ ArbitrationType : string}" shape=record];
-  
-  // Additional attributes for wb Slave
-  wbSlave -> wb_Protocol [label="Uses"];
-  wb_Protocol [label="{wb_Protocol|+ ProtocolVersion : string}" shape=record];
+digraph "WB_MPRAM_Class diagram" {
+ graph [rankdir=TB,bgcolor="white",pad=.25,nodesep=.42,ranksep=.6,fontname="DejaVu Sans",fontsize=19,labelloc=t,label="WB MPRAM | Class diagram"];
+ node [shape=box,style="rounded,filled",fillcolor="#F0F5FA",color="#40566D",fontname="DejaVu Sans",fontsize=10,margin=".13,.09"];
+ edge [color="#506477",fontname="DejaVu Sans",fontsize=9,arrowsize=.75];
+dev [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>MPRAMPeripheral</B></TD></TR><TR><TD ALIGN="LEFT">PORTS : Integer = 2<BR ALIGN="LEFT"/>DEPTH : Integer = 256<BR ALIGN="LEFT"/>DATA_WIDTH : Integer = 32</TD></TR><TR><TD ALIGN="LEFT">+ tickAllPorts()<BR ALIGN="LEFT"/>+ resetControl()</TD></TR></TABLE>>];
+adapter [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>BusTarget</B></TD></TR><TR><TD ALIGN="LEFT">portId : Integer<BR ALIGN="LEFT"/>base : Address</TD></TR><TR><TD ALIGN="LEFT">+ capture()<BR ALIGN="LEFT"/>+ driveResponse()</TD></TR></TABLE>>];
+specific [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>WBTarget</B></TD></TR><TR><TD ALIGN="LEFT">Wishbone B4 Classic<BR ALIGN="LEFT"/>clock : CLK_I</TD></TR><TR><TD ALIGN="LEFT">+ decodeProtocol()<BR ALIGN="LEFT"/>+ complete()</TD></TR></TABLE>>];
+decode [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>AddressDecoder</B></TD></TR><TR><TD ALIGN="LEFT">base : Address<BR ALIGN="LEFT"/>limit : Address</TD></TR><TR><TD ALIGN="LEFT">+ decode(address,size)<BR ALIGN="LEFT"/>+ byteMask()</TD></TR></TABLE>>];
+req [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>MemoryRequest</B></TD></TR><TR><TD ALIGN="LEFT">portId : Integer<BR ALIGN="LEFT"/>index : Integer<BR ALIGN="LEFT"/>write : Boolean<BR ALIGN="LEFT"/>data : Word<BR ALIGN="LEFT"/>byteMask : BitVector</TD></TR><TR><TD ALIGN="LEFT">+ validate()</TD></TR></TABLE>>];
+resolver [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>CollisionResolver</B></TD></TR><TR><TD ALIGN="LEFT">priority : LOWEST_PORT_INDEX<BR ALIGN="LEFT"/>granularity : BYTE</TD></TR><TR><TD ALIGN="LEFT">+ groupByWord()<BR ALIGN="LEFT"/>+ selectLaneWinners()<BR ALIGN="LEFT"/>+ resolveWrites()</TD></TR></TABLE>>];
+array [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>MultiPortStaticRAM</B></TD></TR><TR><TD ALIGN="LEFT">words : Word[DEPTH]<BR ALIGN="LEFT"/>readMode : READ_FIRST</TD></TR><TR><TD ALIGN="LEFT">+ snapshotReads()<BR ALIGN="LEFT"/>+ commitResolvedWrites()</TD></TR></TABLE>>];
+rsp [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#AABBCD"><TR><TD BGCOLOR="#DCE8F3"><B>ResponseLatch</B></TD></TR><TR><TD ALIGN="LEFT">portId : Integer<BR ALIGN="LEFT"/>data : Word<BR ALIGN="LEFT"/>valid : Boolean; status : BusStatus</TD></TR><TR><TD ALIGN="LEFT">+ holdUntilAccepted()</TD></TR></TABLE>>];
+specific -> adapter [label="generalization",arrowhead=empty];
+dev -> adapter [label="PORTS",dir=both,arrowtail=diamond,arrowhead=none];
+dev -> decode [label="PORTS",dir=both,arrowtail=diamond,arrowhead=none];
+dev -> resolver [label="1",dir=both,arrowtail=diamond,arrowhead=none];
+dev -> array [label="1",dir=both,arrowtail=diamond,arrowhead=none];
+dev -> rsp [label="PORTS",dir=both,arrowtail=diamond,arrowhead=none];
+adapter -> req [label="0..1 per port"];
+decode -> req [label="validates",style=dashed];
+req -> resolver [label="all eligible writes"];
+resolver -> array [label="resolved byte updates"];
+array -> rsp [label="one read value per port"];
+map [shape=plain,label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="5" COLOR="#AABBCD"><TR><TD COLSPAN="2" BGCOLOR="#DCE8F3"><B>Shared address window (identical on every port; no control registers)</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#DCE8F3"><B>Parameter</B></TD><TD ALIGN="LEFT" BGCOLOR="#DCE8F3"><B>Value</B></TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">PORTS</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">2 default; configurable &gt;= 2</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">BASE_ADDR</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0x40000000</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">LAST_ADDR</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">0x400003FF</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">DEPTH</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">256</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">DATA_WIDTH</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">32</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">BYTE_LANES</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">4</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">INDEX</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">floor((byte_address - BASE_ADDR) / 4)</TD></TR><TR><TD ALIGN="LEFT" BGCOLOR="#F0F5FA">Capacity</TD><TD ALIGN="LEFT" BGCOLOR="#FFFFFF">1024 bytes total, not per port</TD></TR></TABLE>>];
+dev -> map [label="",style=invis];
+rules [label="Wishbone B4 Classic | 256 x 32 bits = 1024 bytes | registered read; synchronous byte\nwrite\nWindow: 0x40000000..0x400003FF (byte addresses). Little-endian. Reset clears\ncontrol, not memory contents.\nClassic single-beat profile, byte addressing with aligned 32-bit addresses. SEL\nselects byte lanes; read returns selected lanes with others zero. Zero select write\nno-op. Master holds CYC/STB to termination; early withdrawal outside contract; no\npipelined CTI/BTE.\nERR_O=1, ACK_O=0 for invalid access; no memory operation.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nSynchronous reads sample the pre-edge word (READ_FIRST), even during a write.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+map -> rules [label="",style=invis];
+
 }
