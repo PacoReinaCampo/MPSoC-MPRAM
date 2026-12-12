@@ -1,21 +1,3 @@
-///////////////////////////////////////////////////////////////////////////////////
-//                                            __ _      _     _                  //
-//                                           / _(_)    | |   | |                 //
-//                __ _ _   _  ___  ___ _ __ | |_ _  ___| | __| |                 //
-//               / _` | | | |/ _ \/ _ \ '_ \|  _| |/ _ \ |/ _` |                 //
-//              | (_| | |_| |  __/  __/ | | | | | |  __/ | (_| |                 //
-//               \__, |\__,_|\___|\___|_| |_|_| |_|\___|_|\__,_|                 //
-//                  | |                                                          //
-//                  |_|                                                          //
-//                                                                               //
-//                                                                               //
-//              Peripheral-NTM for MPSoC                                         //
-//              Neural Turing Machine for MPSoC                                  //
-//                                                                               //
-///////////////////////////////////////////////////////////////////////////////////
-
-///////////////////////////////////////////////////////////////////////////////////
-//                                                                               //
 // Copyright (c) 2020-2024 by the author(s)                                      //
 //                                                                               //
 // Permission is hereby granted, free of charge, to any person obtaining a copy  //
@@ -42,38 +24,65 @@
 //                                                                               //
 ///////////////////////////////////////////////////////////////////////////////////
 
-#include <assert.h>
+#include "../../../library/core/tl/peripheral_design.h"
+
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
 
-#include "../../../library/bfm/tl/peripheral_design.h"
+#define CHECK(expression)                                                                          \
+    do {                                                                                           \
+        if (!(expression)) {                                                                       \
+            fprintf(stderr, "%s:%d: %s\n", "MPRAM / TL", __LINE__, #expression);                   \
+            peripheral_destroy(model);                                                             \
+            return EXIT_FAILURE;                                                                   \
+        }                                                                                          \
+    } while (0)
 
-int main() {
-  srand(time(NULL));
+int main(void)
+{
+    peripheral_config config = peripheral_defaults();
+    peripheral_design *model = peripheral_create(&config);
+    peripheral_input idle = {0};
+    uint32_t value;
+    CHECK(model != NULL);
+    CHECK(peripheral_cycle(model) == 0);
+    idle.reset = true;
+    peripheral_tick(model, idle);
+    idle.reset = false;
+    CHECK(peripheral_cycle(model) == 1);
 
-  int random_integer = rand();
+    /* Verify little-endian byte enables, alignment and reset retention. */
+    value = UINT32_C(0xaabbccdd);
+    CHECK(peripheral_transfer(model, true, 4, 4, &value) == PERIPHERAL_OK);
+    value = 0x12;
+    CHECK(peripheral_transfer(model, true, 5, 1, &value) == PERIPHERAL_OK);
+    CHECK(peripheral_transfer(model, false, 4, 4, &value) == PERIPHERAL_OK);
+    CHECK(value == UINT32_C(0xaabb12dd));
+    CHECK(peripheral_transfer(model, false, 6, 2, &value) == PERIPHERAL_OK);
+    CHECK(value == 0xaabb);
+    CHECK(peripheral_transfer(model, false, 5, 2, &value) == PERIPHERAL_ACCESS_ERROR);
+    CHECK(peripheral_transfer(model, false, config.depth_words * 4, 4, &value) != PERIPHERAL_OK);
+    idle.reset = true;
+    peripheral_tick(model, idle);
+    idle.reset = false;
+    CHECK(peripheral_peek(model, config.base_addr + 4, &value) == PERIPHERAL_OK);
+    CHECK(value == UINT32_C(0xaabb12dd));
 
-  double data_a_in = (double)random_integer / RAND_MAX;
-  double data_b_in = (double)random_integer / RAND_MAX;
-
-  double data_out;
-
-  data_out = data_a_in + data_b_in;
-
-  assert(peripheral_scalar_adder(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in - data_b_in;
-
-  assert(peripheral_scalar_subtractor(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in * data_b_in;
-
-  assert(peripheral_scalar_multiplier(data_a_in, data_b_in) == data_out);
-
-  data_out = data_a_in / data_b_in;
-
-  assert(peripheral_scalar_divider(data_a_in, data_b_in) == data_out);
-
-  return 0;
+    peripheral_input requests[2] = {0};
+    peripheral_output responses[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        requests[i].a_valid = true;
+        requests[i].a_address = config.base_addr + 8;
+        requests[i].a_opcode = i == 0 ? 1 : 0;
+        requests[i].a_size = 2;
+        requests[i].a_mask = i == 0 ? 1 : 15;
+        requests[i].a_data = i == 0 ? 0xcd : UINT32_C(0x12345678);
+    }
+    peripheral_tick_ports(model, requests, responses, false);
+    CHECK(responses[0].a_ready && responses[1].a_ready);
+    CHECK(peripheral_peek(model, config.base_addr + 8, &value) == PERIPHERAL_OK);
+    CHECK(value == UINT32_C(0x123456cd));
+    peripheral_destroy(model);
+    puts("MPRAM / TL passed");
+    return EXIT_SUCCESS;
 }
