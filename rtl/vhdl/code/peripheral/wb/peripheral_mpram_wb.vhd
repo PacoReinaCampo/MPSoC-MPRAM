@@ -10,7 +10,7 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Single Port RAM                                               --
+--              Multi Port RAM                                                --
 --              Wishbone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
@@ -55,8 +55,8 @@ entity peripheral_mpram_wb is
     MEMFILE : string  := "";
 
     -- Wishbone parameters
-    AW : integer := integer(log2(real(DEPTH)));
     DW : integer := 32;
+    AW : integer := integer(ceil(log2(real(DEPTH))));
 
     CORES_PER_TILE : integer := 8
     );
@@ -90,7 +90,7 @@ architecture rtl of peripheral_mpram_wb is
       DEPTH   : integer := 256;
       MEMFILE : string  := "";
 
-      AW : integer := integer(log2(real(DEPTH)));
+      AW : integer := integer(ceil(log2(real(DEPTH))));
       DW : integer := 32
       );
     port (
@@ -155,7 +155,7 @@ architecture rtl of peripheral_mpram_wb is
       when CTI_END_OF_BURST =>
         wb_is_last_return := '1';
       when others =>
-        null;
+        wb_is_last_return := '1';
     end case;
     return wb_is_last_return;
   end wb_is_last;
@@ -186,13 +186,13 @@ architecture rtl of peripheral_mpram_wb is
     if (cti_i = CTI_INC_BURST) then
       case ((bte_i)) is
         when BTE_LINEAR =>
-          adr := std_logic_vector(unsigned(adr)+X"00000001");
+          adr := std_logic_vector(unsigned(adr)+to_unsigned(1, AW));
         when BTE_WRAP_4 =>
-          adr := adr(31 downto 2) & std_logic_vector(unsigned(adr(1 downto 0))+"01");
+          adr := adr(AW-1 downto 2) & std_logic_vector(unsigned(adr(1 downto 0))+"01");
         when BTE_WRAP_8 =>
-          adr := adr(31 downto 3) & std_logic_vector(unsigned(adr(2 downto 0))+"001");
+          adr := adr(AW-1 downto 3) & std_logic_vector(unsigned(adr(2 downto 0))+"001");
         when BTE_WRAP_16 =>
-          adr := adr(31 downto 4) & std_logic_vector(unsigned(adr(3 downto 0))+"0001");
+          adr := adr(AW-1 downto 4) & std_logic_vector(unsigned(adr(3 downto 0))+"0001");
         when others =>
           null;
       end case;
@@ -202,10 +202,9 @@ architecture rtl of peripheral_mpram_wb is
     return wb_next_adr_return;
   end wb_next_adr;
 
---////////////////////////////////////////////////////////////////
---
--- Variables
---
+  ------------------------------------------------------------------------------
+  -- Variables
+  ------------------------------------------------------------------------------
   signal adr_r     : std_logic_matrix(CORES_PER_TILE-1 downto 0)(AW-1 downto 0);
   signal next_adr  : std_logic_matrix(CORES_PER_TILE-1 downto 0)(AW-1 downto 0);
   signal valid     : std_logic_vector(CORES_PER_TILE-1 downto 0);
@@ -266,7 +265,7 @@ begin
         DEPTH   => DEPTH/4,
         MEMFILE => MEMFILE,
 
-        AW => integer(log2(real(DEPTH/4))),
+        AW => integer(ceil(log2(real(DEPTH/4)))),
         DW => DW
         )
       port map (
@@ -279,5 +278,5 @@ begin
         );
 
     we_i(t) <= (ram_we(t) & ram_we(t) & ram_we(t) & ram_we(t)) and wb_sel_i(t);
-  end generate;
+  end generate generating_0;
 end rtl;

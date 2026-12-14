@@ -9,13 +9,13 @@
 --                  |_|                                                       --
 --                                                                            --
 --                                                                            --
---              MPSoC-RISCV CPU                                               --
---              RISC-V Package                                                --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Package                                                       --
+--              Bus Functional Model                                          --
+--              BackBone Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
--- Copyright (c) 2017-2018 by the author(s)
+-- Copyright (c) 2018-2019 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
 -- of this software and associated documentation files (the "Software"), to deal
@@ -46,20 +46,27 @@ use ieee.math_real.all;
 
 package peripheral_bb_pkg is
 
-  constant CLASSIC_CYCLE : std_logic := '0';
-  constant BURST_CYCLE   : std_logic := '1';
+  ------------------------------------------------------------------------------
+  -- Constants
+  ------------------------------------------------------------------------------
 
-  constant READING : std_logic := '0';
-  constant WRITING : std_logic := '1';
+  -- Legacy memory bus parameters
+  constant AW          : integer                       := 32;
+  constant DW          : integer                       := 32;
+  constant MEMORY_SIZE : std_logic_vector(31 downto 0) := X"FFFFFFFF";
 
-  constant CTI_CLASSIC      : std_logic_vector(2 downto 0) := "000";
-  constant CTI_CONST_BURST  : std_logic_vector(2 downto 0) := "001";
-  constant CTI_INC_BURST    : std_logic_vector(2 downto 0) := "010";
-  constant CTI_END_OF_BURST : std_logic_vector(2 downto 0) := "111";
+  -- openMSP430 BackBone 16-bit peripheral bus parameters (template_periph_16b)
+  constant BB_ADDR_WIDTH : integer                       := 14;
+  constant BB_DATA_WIDTH : integer                       := 16;
+  constant BB_WE_WIDTH   : integer                       := 2;
+  constant BB_BASE_ADDR  : std_logic_vector(14 downto 0) := "000000110010000"; -- 15'h0190
+  constant BB_BASE_WORD  : std_logic_vector(13 downto 0) := BB_BASE_ADDR(14 downto 1); -- 14'h00C8
+  constant BB_DEC_WD     : integer                       := 3;
 
-  constant BTE_LINEAR  : std_logic_vector(1 downto 0) := "00";
-  constant BTE_WRAP_4  : std_logic_vector(1 downto 0) := "01";
-  constant BTE_WRAP_8  : std_logic_vector(1 downto 0) := "10";
-  constant BTE_WRAP_16 : std_logic_vector(1 downto 0) := "11";
+  -- Register word offsets (0..3 -> byte offsets 0x0, 0x2, 0x4, 0x6)
+  constant BB_CNTRL1 : std_logic_vector(1 downto 0) := "00";
+  constant BB_CNTRL2 : std_logic_vector(1 downto 0) := "01";
+  constant BB_CNTRL3 : std_logic_vector(1 downto 0) := "10";
+  constant BB_CNTRL4 : std_logic_vector(1 downto 0) := "11";
 
 end peripheral_bb_pkg;

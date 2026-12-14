@@ -9,14 +9,14 @@
 ##                  |_|                                                          ##
 ##                                                                               ##
 ##                                                                               ##
-##              MPSoC-SPRAM CPU                                                  ##
-##              Simulation Test Makefile                                         ##
+##              Peripheral for MPSoC                                             ##
+##              Multi-Processor System on Chip                                   ##
 ##                                                                               ##
 ###################################################################################
 
 ###################################################################################
 ##                                                                               ##
-## Copyright (c) 2018-2019 by the author(s)                                      ##
+## Copyright (c) 2015-2016 by the author(s)                                      ##
 ##                                                                               ##
 ## Permission is hereby granted, free of charge, to any person obtaining a copy  ##
 ## of this software and associated documentation files (the "Software"), to deal ##
@@ -38,7 +38,7 @@
 ##                                                                               ##
 ## ============================================================================= ##
 ## Author(s):                                                                    ##
-##   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>               ##
+##   Paco Reina Campo <pacoreinacampo@queenfield.tech>                           ##
 ##                                                                               ##
 ###################################################################################
 
@@ -48,8 +48,8 @@ build:
 	xvhdl -prj system.prj
 
 simulate:
-	xelab peripheral_mpram_testbench
-	xsim -R peripheral_mpram_testbench
+	xelab peripheral_types_testbench
+	xsim -R peripheral_types_testbench
 
 clean:
 	rm -rf *.dir *.jou *.log *.pb *.vcd .Xil

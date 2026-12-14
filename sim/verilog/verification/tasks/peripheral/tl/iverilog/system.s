@@ -42,9 +42,10 @@
 ##                                                                               ##
 ###################################################################################
 
-../../../../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_biu_pkg.sv
-../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_mpram_tl.sv
-../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_mpram_bridge_tl.sv
-../../../../../../../rtl/verilog/code/peripheral/tl/peripheral_mpram_generic_tl.sv
++incdir+../../../../../../../verification/tasks/library/peripheral/tl
 
-../../../../../../../verification/tasks/library/peripheral/tl/peripheral_mpram_testbench.sv
+../../../../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_tl_pkg.sv
+
+../../../../../../../verification/tasks/application/peripheral/tl/peripheral_design.sv
+
+../../../../../../../verification/tasks/library/peripheral/tl/peripheral_testbench.sv

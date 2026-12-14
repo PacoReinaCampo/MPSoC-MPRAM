@@ -42,15 +42,10 @@
 ##                                                                               ##
 ###################################################################################
 
-+incdir+../../../../../../../rtl/verilog/code/pkg/wb
++incdir+../../../../../../../verification/tasks/library/peripheral/wb
 
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_master_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_memory_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_slave_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/bus/peripheral_bfm_transactor_wb.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_tap_generator.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_utils_testbench.sv
-../../../../../../../verification/tasks/library/peripheral/wb/main/peripheral_mpram_testbench.sv
+../../../../../../../rtl/verilog/code/pkg/peripheral/wb/peripheral_wb_pkg.sv
 
-../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_ram_generic_wb.sv
-../../../../../../../rtl/verilog/code/peripheral/wb/peripheral_mpram_wb.sv
+../../../../../../../verification/tasks/application/peripheral/wb/peripheral_design.sv
+
+../../../../../../../verification/tasks/library/peripheral/wb/peripheral_testbench.sv

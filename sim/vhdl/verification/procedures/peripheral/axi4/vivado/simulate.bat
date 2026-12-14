@@ -45,7 +45,7 @@
 @echo off
 call ../../../../../../../settings64_vivado.bat
 
-xvlog -prj system.prj
-xelab peripheral_mpram_testbench
-xsim -R peripheral_mpram_testbench
+xvhdl -prj system.prj
+xelab peripheral_types_testbench
+xsim -R peripheral_types_testbench
 pause

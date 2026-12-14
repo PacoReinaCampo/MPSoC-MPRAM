@@ -10,7 +10,8 @@
 //                                                                            //
 //                                                                            //
 //              MSP430 CPU                                                    //
-//              Processing Unit                                               //
+//              Multi Port RAM                                                //
+//              BackBone Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
 // Copyright (c) 2015-2016 by the author(s)
@@ -28,8 +29,8 @@
 //       without specific prior written permission.
 //
 // THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE
 // ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
 // LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
 // OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
@@ -45,40 +46,57 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 module peripheral_mpram_bb #(
-  parameter ADDR_MSB = 6,   // MSB of the address bus
-  parameter MEM_SIZE = 256  // Memory size in bytes
+  parameter AW             = 6,    // Address bus
+  parameter DW             = 16,   // Data bus
+  parameter MEM_SIZE       = 256,  // Memory size in bytes
+  parameter CORES_PER_TILE = 8
 ) (
-  // OUTPUTs
-  output [15:0] ram_dout,  // RAM data output
+  input ram_clk,  // RAM clock
 
-  // INPUTs
-  input [ADDR_MSB:0] ram_addr,  // RAM address
-  input              ram_cen,   // RAM chip enable (low active)
-  input              ram_clk,   // RAM clock
-  input [      15:0] ram_din,   // RAM data input
-  input [       1:0] ram_wen    // RAM write enable (low active)
+  input  [CORES_PER_TILE-1:0][AW-1:0] ram_addr,  // RAM address
+  output [CORES_PER_TILE-1:0][DW-1:0] ram_dout,  // RAM data output
+  input  [CORES_PER_TILE-1:0][DW-1:0] ram_din,   // RAM data input
+  input  [CORES_PER_TILE-1:0]         ram_cen,   // RAM chip enable (low active)
+  input  [CORES_PER_TILE-1:0][   1:0] ram_wen    // RAM write enable (low active)
 );
 
-  // RAM
-  // ============
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
 
-  reg  [      15:0] mem                     [0:(MEM_SIZE/2)-1];
-  reg  [ADDR_MSB:0] ram_addr_reg;
+  genvar t;
 
-  wire [      15:0] mem_val = mem[ram_addr];
+  reg  [AW-1:0] ram_addr_reg[CORES_PER_TILE];
+  wire          ram_en      [CORES_PER_TILE];
+  wire [   1:0] ram_we      [CORES_PER_TILE];
 
-  always @(posedge ram_clk) begin
-    if (~ram_cen & ram_addr < (MEM_SIZE / 2)) begin
-      if (ram_wen == 2'b00) begin
-        mem[ram_addr] <= ram_din;
-      end else if (ram_wen == 2'b01) begin
-        mem[ram_addr] <= {ram_din[15:8], mem_val[7:0]};
-      end else if (ram_wen == 2'b10) begin
-        mem[ram_addr] <= {mem_val[15:8], ram_din[7:0]};
+  //////////////////////////////////////////////////////////////////////////////
+  // Body
+  //////////////////////////////////////////////////////////////////////////////
+
+  generate
+    for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
+      assign ram_en[t] = ~ram_cen[t] & (ram_addr[t] < (MEM_SIZE / 2));
+      assign ram_we[t] = {ram_en[t] & ~ram_wen[t][1], ram_en[t] & ~ram_wen[t][0]};
+
+      always @(posedge ram_clk) begin
+        if (ram_en[t]) begin
+          ram_addr_reg[t] <= ram_addr[t];
+        end
       end
-      ram_addr_reg <= ram_addr;
-    end
-  end
 
-  assign ram_dout = mem[ram_addr_reg];
+      peripheral_mpram_generic_bb #(
+        .AW      (AW),
+        .DW      (DW),
+        .MEM_SIZE(MEM_SIZE)
+      ) mpram_generic_bb (
+        .clk  (ram_clk),
+        .we   (ram_we[t]),
+        .din  (ram_din[t]),
+        .waddr(ram_addr[t]),
+        .raddr(ram_addr_reg[t]),
+        .dout (ram_dout[t])
+      );
+    end
+  endgenerate
 endmodule  // peripheral_mpram_bb

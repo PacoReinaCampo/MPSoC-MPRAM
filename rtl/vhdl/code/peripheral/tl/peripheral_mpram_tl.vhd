@@ -10,12 +10,12 @@
 --                                                                            --
 --                                                                            --
 --              MPSoC-RISCV CPU                                               --
---              Single Port SRAM                                              --
---              AMBA4 AHB-Lite Bus Interface                                  --
+--              Bus Interface Unit                                            --
+--              TILELINK Bus Interface                                        --
 --                                                                            --
 --------------------------------------------------------------------------------
 
--- Copyright (c) 2018-2019 by the author(s)
+-- Copyright (c) 2017-2018 by the author(s)
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
 -- of this software and associated documentation files (the "Software"), to deal
@@ -37,7 +37,7 @@
 --
 --------------------------------------------------------------------------------
 -- Author(s):
---   Paco Reina Campo <pacoreinacampo@queenfield.tech>
+--   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
 use ieee.std_logic_1164.all;
@@ -49,34 +49,30 @@ use work.peripheral_biu_pkg.all;
 
 entity peripheral_mpram_tl is
   generic (
-    MEM_SIZE          : integer := 256;  -- Memory in Bytes
-    MEM_DEPTH         : integer := 256;  -- Memory depth
-    PLEN              : integer := 64;
-    XLEN              : integer := 64;
-    TECHNOLOGY        : string  := "GENERIC";
-    REGISTERED_OUTPUT : string  := "NO";
-
+    XLEN           : integer := 64;
+    PLEN           : integer := 64;
+    MEM_ABITS      : integer := 10;
     CORES_PER_TILE : integer := 8
     );
   port (
-    HRESETn : in std_logic;
-    HCLK    : in std_logic;
+    rst : in std_logic;
+    clk : in std_logic;
 
-    -- AHB Slave Interfaces (receive data from AHB Masters)
-    -- AHB Masters connect to these ports
-    HSEL      : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HADDR     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
-    HWDATA    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-    HRDATA    : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-    HWRITE    : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HSIZE     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    HBURST    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    HPROT     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    HTRANS    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(1 downto 0);
-    HMASTLOCK : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HREADYOUT : out std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HREADY    : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HRESP     : out std_logic_vector(CORES_PER_TILE-1 downto 0)
+    -- TILELINK Bus (Core ports)
+    biu_stb_i     : in  std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- strobe
+    biu_stb_ack_o : out std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- strobe acknowledge; can send new strobe
+    biu_d_ack_o   : out std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
+    biu_adro_o    : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
+    biu_size_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);          -- transfer size
+    biu_type_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);          -- burst type
+    biu_prot_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);          -- protection
+    biu_lock_i    : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
+    biu_we_i      : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
+    biu_d_i       : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
+    biu_q_o       : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
+    biu_ack_o     : out std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- transfer acknowledge
+    biu_err_o     : out std_logic_vector(CORES_PER_TILE-1 downto 0)                       -- transfer error
     );
 end peripheral_mpram_tl;
 
@@ -86,133 +82,226 @@ architecture rtl of peripheral_mpram_tl is
   -- Components
   ------------------------------------------------------------------------------
 
-  component peripheral_mpram_1r1w
+  component peripheral_mpram_generic_tl
     generic (
-      ABITS      : integer := 10;
-      DBITS      : integer := 32;
-      TECHNOLOGY : string  := "GENERIC"
+      PLEN : integer := 10;
+      XLEN : integer := 64
       );
     port (
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst : in std_logic;
+      clk : in std_logic;
 
-      -- Write side
-      waddr_i : in std_logic_vector(ABITS-1 downto 0);
-      din_i   : in std_logic_vector(DBITS-1 downto 0);
-      we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
-
-      -- Read side
-      raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      re_i    : in  std_logic;
-      dout_o  : out std_logic_vector(DBITS-1 downto 0)
+      req_i  : in  std_logic;
+      we_i   : in  std_logic;
+      be_i   : in  std_logic_vector((XLEN+7)/8-1 downto 0);
+      addr_i : in  std_logic_vector(PLEN-1 downto 0);
+      data_i : in  std_logic_vector(XLEN-1 downto 0);
+      data_o : out std_logic_vector(XLEN-1 downto 0)
       );
   end component;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  constant BE_SIZE : integer := (XLEN+7)/8;
 
-  constant MEM_SIZE_DEPTH : integer := 8*MEM_SIZE/XLEN;
-  constant REAL_MEM_DEPTH : integer := MEM_SIZE_DEPTH;
-  constant MEM_ABITS      : integer := integer(log2(real(REAL_MEM_DEPTH)));
-  constant MEM_ABITS_LSB  : integer := integer(log2(real(BE_SIZE)));
+  constant BE_SIZE  : integer := (XLEN+7)/8;
+  constant ADDR_LSB : integer := integer(ceil(log2(real(BE_SIZE))));
 
-  ------------------------------------------------------------------------------
-  -- Variables
-  ------------------------------------------------------------------------------
-  signal we         : std_logic_vector(CORES_PER_TILE-1 downto 0);
-  signal be         : std_logic_matrix(CORES_PER_TILE-1 downto 0)(BE_SIZE-1 downto 0);
-  signal waddr      : std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
-  signal contention : std_logic_vector(CORES_PER_TILE-1 downto 0);
-  signal ready      : std_logic_vector(CORES_PER_TILE-1 downto 0);
-
-  signal dout : std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
+  -- HPROT
+  constant HPROT_OPCODE         : std_logic_vector(3 downto 0) := "0000";
+  constant HPROT_DATA           : std_logic_vector(3 downto 0) := "0001";
+  constant HPROT_USER           : std_logic_vector(3 downto 0) := "0000";
+  constant HPROT_PRIVILEGED     : std_logic_vector(3 downto 0) := "0010";
+  constant HPROT_NON_BUFFERABLE : std_logic_vector(3 downto 0) := "0000";
+  constant HPROT_BUFFERABLE     : std_logic_vector(3 downto 0) := "0100";
+  constant HPROT_NON_CACHEABLE  : std_logic_vector(3 downto 0) := "0000";
+  constant HPROT_CACHEABLE      : std_logic_vector(3 downto 0) := "1000";
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
-  function gen_be (
-    hsize_s : std_logic_vector(2 downto 0);
-    haddr_s : std_logic_vector(PLEN-1 downto 0)
+
+  function biu_size2hsize (
+    size : std_logic_vector(2 downto 0)
     ) return std_logic_vector is
-
-    variable full_be        : std_logic_vector(127 downto 0);
-    variable haddr_masked   : std_logic_vector(6 downto 0);
-    variable address_offset : std_logic_vector (6 downto 0);
-
-    variable gen_be_return : std_logic_vector (BE_SIZE-1 downto 0);
   begin
-    -- get number of active lanes for a 1024bit databus (max width) for this HSIZE
-    case (hsize_s) is
-      when HSIZE_B1024 =>
-        full_be := X"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
-      when HSIZE_B512 =>
-        full_be := X"0000000000000000FFFFFFFFFFFFFFFF";
-      when HSIZE_B256 =>
-        full_be := X"000000000000000000000000FFFFFFFF";
-      when HSIZE_B128 =>
-        full_be := X"0000000000000000000000000000FFFF";
+    case (size) is
+      when "000" =>
+        return HSIZE_BYTE;
+      when "001" =>
+        return HSIZE_HWORD;
+      when "010" =>
+        return HSIZE_WORD;
+      when "011" =>
+        return HSIZE_DWORD;
+      when "100" =>
+        return HSIZE_QWORD;
+      when others =>
+        return UNDEF_SIZE;
+    end case;
+  end biu_size2hsize;
+
+  function gen_be (
+    hsize : std_logic_vector(2 downto 0);
+    addr  : std_logic_vector(PLEN-1 downto 0)
+    ) return std_logic_vector is
+    variable full_be     : std_logic_vector(15 downto 0);
+    variable addr_offset : std_logic_vector(3 downto 0);
+    variable addr_masked : std_logic_vector(3 downto 0);
+  begin
+    case (hsize) is
+      when HSIZE_QWORD =>
+        full_be := X"FFFF";
       when HSIZE_DWORD =>
-        full_be := X"000000000000000000000000000000FF";
+        full_be := X"00FF";
       when HSIZE_WORD =>
-        full_be := X"0000000000000000000000000000000F";
+        full_be := X"000F";
       when HSIZE_HWORD =>
-        full_be := X"00000000000000000000000000000003";
+        full_be := X"0003";
       when others =>
-        full_be := X"00000000000000000000000000000001";
+        full_be := X"0001";
     end case;
 
-    -- What are the lesser bits in HADDR?
     case (XLEN) is
-      when 1024 =>
-        address_offset := "1111111";
-      when 0512 =>
-        address_offset := "0111111";
-      when 0256 =>
-        address_offset := "0011111";
-      when 0128 =>
-        address_offset := "0001111";
-      when 0064 =>
-        address_offset := "0000111";
-      when 0032 =>
-        address_offset := "0000011";
-      when 0016 =>
-        address_offset := "0000001";
+      when 128 =>
+        addr_offset := "1111";
+      when 64 =>
+        addr_offset := "0111";
+      when 32 =>
+        addr_offset := "0011";
+      when 16 =>
+        addr_offset := "0001";
       when others =>
-        address_offset := "0000000";
+        addr_offset := "0000";
     end case;
 
-    -- generate masked address
-    haddr_masked := haddr_s and address_offset;
+    addr_masked := addr(3 downto 0) and addr_offset;
+    return std_logic_vector(unsigned(full_be(BE_SIZE-1 downto 0)) sll to_integer(unsigned(addr_masked)));
+  end gen_be;
 
-    -- create byte-enable
-    gen_be_return := std_logic_vector(unsigned(full_be(BE_SIZE-1 downto 0)) sll to_integer(unsigned(haddr_masked)));
-    return gen_be_return;
-  end gen_be;  -- gen_be
-
-  function reduce_nand (
-    reduce_nand_in : std_logic_vector
-    ) return std_logic is
-    variable reduce_nand_out : std_logic := '0';
+  -- convert burst type to counter length (actually length -1)
+  function biu_type2cnt (
+    biu_type : std_logic_vector(2 downto 0)
+    ) return std_logic_vector is
   begin
-    for i in reduce_nand_in'range loop
-      reduce_nand_out := reduce_nand_out nand reduce_nand_in(i);
-    end loop;
-    return reduce_nand_out;
-  end reduce_nand;
+    case (biu_type) is
+      when HBURST_SINGLE =>
+        return std_logic_vector(to_unsigned(0, 4));
+      when HBURST_INCR =>
+        return std_logic_vector(to_unsigned(0, 4));
+      when HBURST_WRAP4 =>
+        return std_logic_vector(to_unsigned(3, 4));
+      when HBURST_INCR4 =>
+        return std_logic_vector(to_unsigned(3, 4));
+      when HBURST_WRAP8 =>
+        return std_logic_vector(to_unsigned(7, 4));
+      when HBURST_INCR8 =>
+        return std_logic_vector(to_unsigned(7, 4));
+      when HBURST_WRAP16 =>
+        return std_logic_vector(to_unsigned(15, 4));
+      when HBURST_INCR16 =>
+        return std_logic_vector(to_unsigned(15, 4));
+      when others =>
+        return "XXXX";
+    end case;
+  end biu_type2cnt;
 
-  function to_stdlogic (
-    input : boolean
-    ) return std_logic is
+  -- convert burst type to hburst
+  function biu_type2hburst (
+    biu_type : std_logic_vector(2 downto 0)
+    ) return std_logic_vector is
   begin
-    if input then
-      return('1');
+    case (biu_type) is
+      when HBURST_SINGLE =>
+        return HBURST_SINGLE;
+      when HBURST_INCR =>
+        return HBURST_INCR;
+      when HBURST_WRAP4 =>
+        return HBURST_WRAP4;
+      when HBURST_INCR4 =>
+        return HBURST_INCR4;
+      when HBURST_WRAP8 =>
+        return HBURST_WRAP8;
+      when HBURST_INCR8 =>
+        return HBURST_INCR8;
+      when HBURST_WRAP16 =>
+        return HBURST_WRAP16;
+      when HBURST_INCR16 =>
+        return HBURST_INCR16;
+      when others =>
+        return UNDEF_BURST;
+    end case;
+  end biu_type2hburst;
+
+  -- convert protection encoding
+  function biu_prot2hprot (
+    biu_prot : std_logic_vector(2 downto 0)
+    ) return std_logic_vector is
+    variable result : std_logic_vector(3 downto 0);
+  begin
+    if (reduce_or(biu_prot and PROT_DATA) = '1') then
+      result := HPROT_DATA;
     else
-      return('0');
+      result := HPROT_OPCODE;
     end if;
-  end function to_stdlogic;
+
+    if (reduce_or(biu_prot and PROT_PRIVILEGED) = '1') then
+      result := result or HPROT_PRIVILEGED;
+    else
+      result := result or HPROT_USER;
+    end if;
+
+    if (reduce_or(biu_prot and PROT_CACHEABLE) = '1') then
+      result := result or HPROT_CACHEABLE;
+    else
+      result := result or HPROT_NON_CACHEABLE;
+    end if;
+
+    return result;
+  end biu_prot2hprot;
+
+  -- calculate next burst address
+  function nxt_addr (
+    addr   : std_logic_vector(PLEN-1 downto 0);
+    hburst : std_logic_vector(2 downto 0)
+    ) return std_logic_vector is
+    variable next_a : std_logic_vector(PLEN-1 downto 0);
+  begin
+    -- next linear address
+    if (XLEN = 32) then
+      next_a := std_logic_vector(unsigned(addr) + to_unsigned(4, PLEN));
+      next_a(1 downto 0) := "00";
+    else
+      next_a := std_logic_vector(unsigned(addr) + to_unsigned(8, PLEN));
+      next_a(2 downto 0) := "000";
+    end if;
+
+    -- wrap?
+    case (hburst) is
+      when HBURST_WRAP4 =>
+        if (XLEN = 32) then
+          next_a := addr(PLEN-1 downto 4) & next_a(3 downto 0);
+        else
+          next_a := addr(PLEN-1 downto 5) & next_a(4 downto 0);
+        end if;
+      when HBURST_WRAP8 =>
+        if (XLEN = 32) then
+          next_a := addr(PLEN-1 downto 5) & next_a(4 downto 0);
+        else
+          next_a := addr(PLEN-1 downto 6) & next_a(5 downto 0);
+        end if;
+      when HBURST_WRAP16 =>
+        if (XLEN = 32) then
+          next_a := addr(PLEN-1 downto 6) & next_a(5 downto 0);
+        else
+          next_a := addr(PLEN-1 downto 7) & next_a(6 downto 0);
+        end if;
+      when others =>
+        null;
+    end case;
+
+    return next_a;
+  end nxt_addr;
 
 begin
   ------------------------------------------------------------------------------
@@ -220,113 +309,100 @@ begin
   ------------------------------------------------------------------------------
 
   generating_0 : for t in 0 to CORES_PER_TILE - 1 generate
-    -- generate internal write signal
-    -- This causes read/write contention, which is handled by memory
-    processing_0 : process (HCLK)
+    signal hburst    : std_logic_vector(2 downto 0);
+    signal burst_cnt : std_logic_vector(3 downto 0);
+
+    signal data_ena    : std_logic;
+    signal data_ena_d  : std_logic;
+    signal biu_err_int : std_logic;
+
+    signal req_int    : std_logic;
+    signal we_int     : std_logic;
+    signal be_int     : std_logic_vector(BE_SIZE-1 downto 0);
+    signal addr_int   : std_logic_vector(PLEN-1 downto 0);
+    signal data_i_int : std_logic_vector(XLEN-1 downto 0);
+    signal data_o_int : std_logic_vector(XLEN-1 downto 0);
+  begin
+    -- State Machine
+    processing_0 : process (clk, rst)
     begin
-      if (rising_edge(HCLK)) then
-        if (HREADY(t) = '1') then
-          we(t) <= HSEL(t) and HWRITE(t) and to_stdlogic(HTRANS(t) /= HTRANS_BUSY) and to_stdlogic(HTRANS(t) /= HTRANS_IDLE);
-        else
-          we(t) <= '0';
+      if (rst = '0') then
+        data_ena    <= '0';
+        biu_err_int <= '0';
+        burst_cnt   <= (others => '0');
+        req_int     <= '0';
+        addr_int    <= (others => '0');
+        we_int      <= '0';
+        be_int      <= (others => '0');
+        hburst      <= (others => '0');
+      elsif (rising_edge(clk)) then
+        -- strobe/ack signals
+        biu_err_int <= '0';
+
+        if (reduce_nor(burst_cnt) = '1') then  -- burst complete
+          if (biu_stb_i(t) = '1' and biu_err_int = '0') then
+            data_ena  <= '1';
+            burst_cnt <= biu_type2cnt(biu_type_i(t));
+            req_int   <= '1';
+            addr_int  <= biu_adri_i(t);
+            we_int    <= biu_we_i(t);
+            be_int    <= gen_be(biu_size2hsize(biu_size_i(t)), biu_adri_i(t));
+            hburst    <= biu_type2hburst(biu_type_i(t));
+          else
+            data_ena <= '0';
+            req_int  <= '0';
+          end if;
+        else  -- continue burst
+          data_ena  <= '1';
+          burst_cnt <= std_logic_vector(unsigned(burst_cnt) - to_unsigned(1, 4));
+          addr_int  <= nxt_addr(addr_int, hburst);  -- next address
         end if;
       end if;
     end process;
 
-    -- decode Byte-Enables
-    processing_1 : process (HCLK)
+    -- Data section
+    processing_1 : process (clk, rst)
     begin
-      if (rising_edge(HCLK)) then
-        if (HREADY(t) = '1') then
-          be(t) <= gen_be(HSIZE(t), HADDR(t));
-        end if;
+      if (rst = '0') then
+        data_o_int    <= (others => '0');
+        biu_adro_o(t) <= (others => '0');
+      elsif (rising_edge(clk)) then
+        data_o_int    <= biu_d_i(t);
+        biu_adro_o(t) <= addr_int;
       end if;
     end process;
 
-    -- store write address
-    processing_2 : process (HCLK)
+    processing_2 : process (clk, rst)
     begin
-      if (rising_edge(HCLK)) then
-        if (HREADY(t) = '1') then
-          waddr(t) <= HADDR(t);
-        end if;
+      if (rst = '0') then
+        data_ena_d <= '0';
+      elsif (rising_edge(clk)) then
+        data_ena_d <= data_ena;
       end if;
     end process;
 
-    -- Is there read/write contention on the memory?
-    contention(t) <= to_stdlogic(waddr(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB) = HADDR(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB)) and we(t) and HSEL(t) and HREADY(t) and not HWRITE(t) and to_stdlogic(HTRANS(t) /= HTRANS_BUSY) and to_stdlogic(HTRANS(t) /= HTRANS_IDLE);
+    biu_q_o(t)       <= data_i_int;
+    biu_ack_o(t)     <= data_ena_d;
+    biu_d_ack_o(t)   <= data_ena;
+    biu_stb_ack_o(t) <= reduce_nor(burst_cnt) and biu_stb_i(t) and not biu_err_int;
+    biu_err_o(t)     <= biu_err_int;
 
-    -- if all bytes were written contention is/can be handled by memory
-    -- otherwise stall a cycle (forced by N3S)
-    -- We could do an exception for N3S here, but this file should be technology agnostic
-    ready(t) <= not (contention(t) and reduce_nand(be(t)));
-
-    --  * Hookup Memory Wrapper
-    --  * Use two-port memory, due to pipelined AHB bus;
-    --  *   the actual write to memory is 1 cycle late, causing read/write overlap
-    --  * This assumes there are input registers on the memory
-
-    ram_1r1w : peripheral_mpram_1r1w
+    mpram_generic_tl : peripheral_mpram_generic_tl
       generic map (
-        ABITS      => MEM_ABITS,
-        DBITS      => XLEN,
-        TECHNOLOGY => TECHNOLOGY
+        PLEN => MEM_ABITS,
+        XLEN => XLEN
         )
       port map (
-        rst_ni => HRESETn,
-        clk_i  => HCLK,
+        rst => rst,
+        clk => clk,
 
-        waddr_i => waddr(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB),
-        we_i    => we(t),
-        be_i    => be(t),
-        din_i   => HWDATA(t),
-
-        re_i    => '0',
-        raddr_i => HADDR(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB),
-        dout_o  => dout(t)
+        req_i  => req_int,
+        we_i   => we_int,
+        be_i   => be_int,
+        addr_i => addr_int(MEM_ABITS+ADDR_LSB-1 downto ADDR_LSB),
+        data_i => data_o_int,
+        data_o => data_i_int
         );
-
-    -- AHB bus response
-    HRESP(t) <= HRESP_OKAY;             -- always OK
-
-    generating_1 : if (REGISTERED_OUTPUT = "NO") generate
-      processing_3 : process (HCLK, HRESETn)
-      begin
-        if (HRESETn = '0') then
-          HREADYOUT(t) <= '1';
-        elsif (rising_edge(HCLK)) then
-          HREADYOUT(t) <= ready(t);
-        end if;
-      end process;
-
-      processing_4 : process (dout)
-      begin
-        HRDATA(t) <= dout(t);
-      end process;
-    end generate generating_1;
-
-    generating_2 : if (REGISTERED_OUTPUT /= "NO") generate
-      processing_5 : process (HCLK, HRESETn)
-      begin
-        if (HRESETn = '0') then
-          HREADYOUT(t) <= '1';
-        elsif (rising_edge(HCLK)) then
-          if (HTRANS(t) = HTRANS_NONSEQ and HWRITE(t) = '0') then
-            HREADYOUT(t) <= '0';
-          else
-            HREADYOUT(t) <= '1';
-          end if;
-        end if;
-      end process;
-
-      processing_6 : process (HCLK)
-      begin
-        if (rising_edge(HCLK)) then
-          if (HREADY(t) = '1') then
-            HRDATA(t) <= dout(t);
-          end if;
-        end if;
-      end process;
-    end generate generating_2;
   end generate generating_0;
+
 end rtl;

@@ -87,13 +87,17 @@ module peripheral_mpram_ahb4 #(
 
   genvar t;
 
-  logic               we        [CORES_PER_TILE];
-  logic [BE_SIZE-1:0] be        [CORES_PER_TILE];
-  logic [PLEN   -1:0] waddr     [CORES_PER_TILE];
-  logic               contention[CORES_PER_TILE];
-  logic               ready     [CORES_PER_TILE];
+  logic               we                [CORES_PER_TILE];
+  logic [BE_SIZE-1:0] be                [CORES_PER_TILE];
+  logic [PLEN   -1:0] waddr             [CORES_PER_TILE];
+  logic               contention        [CORES_PER_TILE];
+  logic               ready             [CORES_PER_TILE];
 
-  logic [XLEN   -1:0] dout      [CORES_PER_TILE];
+  logic               mem_contention    [CORES_PER_TILE];
+  logic               mem_contention_reg[CORES_PER_TILE];
+  logic [XLEN   -1:0] mem_dout          [CORES_PER_TILE];
+  logic [XLEN   -1:0] din_dly           [CORES_PER_TILE];
+  logic [XLEN   -1:0] dout              [CORES_PER_TILE];
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -101,7 +105,7 @@ module peripheral_mpram_ahb4 #(
 
   function [BE_SIZE-1:0] gen_be;
     input [2:0] hsize;
-    input [PLEN    -1:0] haddr;
+    input [PLEN-1:0] haddr;
 
     logic [127:0] full_be;
     logic [  6:0] haddr_masked;
@@ -132,7 +136,7 @@ module peripheral_mpram_ahb4 #(
     endcase
 
     // generate masked address
-    haddr_masked = haddr & address_offset;
+    haddr_masked = haddr[6:0] & address_offset;
 
     // create byte-enable
     gen_be       = full_be[BE_SIZE-1:0] << haddr_masked;
@@ -143,7 +147,7 @@ module peripheral_mpram_ahb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   generate
-    for (t = 0; t < CORES_PER_TILE; t = t + 1) begin
+    for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
       // generate internal write signal
       // This causes read/write contention[t], which is handled by memory
       always @(posedge HCLK) begin
@@ -153,6 +157,7 @@ module peripheral_mpram_ahb4 #(
           we[t] <= 1'b0;
         end
       end
+
       // decode Byte-Enables
       always @(posedge HCLK) begin
         if (HREADY[t]) begin
@@ -173,30 +178,37 @@ module peripheral_mpram_ahb4 #(
       // if all bytes were written contention[t] is/can be handled by memory
       // otherwise stall a cycle (forced by N3S)
       // We could do an exception for N3S here, but this file should be technology agnostic
-      assign ready[t]      = ~(contention[t] & ~&be[t]);
+      assign ready[t] = ~(contention[t] & ~&be[t]);
 
       // Hookup Memory Wrapper
       // Use two-port memory, due to pipelined AHB bus;
       //   the actual write to memory is 1 cycle late, causing read/write overlap
       // This assumes there are input registers on the memory
-
-      peripheral_mpram_1r1w #(
-        .ABITS     (MEM_ABITS),
-        .DBITS     (XLEN),
-        .TECHNOLOGY(TECHNOLOGY)
-      ) ram_1r1w (
+      peripheral_mpram_generic_ahb4 #(
+        .ABITS(MEM_ABITS),
+        .DBITS(XLEN)
+      ) mpram_generic_ahb4 (
         .rst_ni(HRESETn),
         .clk_i (HCLK),
 
         .waddr_i(waddr[t][MEM_ABITS_LSB+:MEM_ABITS]),
+        .din_i  (HWDATA[t]),
         .we_i   (we[t]),
         .be_i   (be[t]),
-        .din_i  (HWDATA[t]),
 
-        .re_i   (1'b0),
         .raddr_i(HADDR[t][MEM_ABITS_LSB+:MEM_ABITS]),
-        .dout_o (dout[t])
+        .dout_o (mem_dout[t])
       );
+
+      // Write-first bypass logic (integrated from 1r1w wrapper)
+      assign mem_contention[t] = we[t] && (HADDR[t][MEM_ABITS_LSB+:MEM_ABITS] == waddr[t][MEM_ABITS_LSB+:MEM_ABITS]) && (&be[t]);
+
+      always @(posedge HCLK) begin
+        mem_contention_reg[t] <= mem_contention[t];
+        din_dly[t]            <= HWDATA[t];
+      end
+
+      assign dout[t] = mem_contention_reg[t] ? din_dly[t] : mem_dout[t];
 
       // AHB bus response
       assign HRESP[t] = HRESP_OKAY;  // always OK

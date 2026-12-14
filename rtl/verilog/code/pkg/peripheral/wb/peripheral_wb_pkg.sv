@@ -44,20 +44,24 @@ package peripheral_wb_pkg;
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
-  localparam CLASSIC_CYCLE = 1'b0;
-  localparam BURST_CYCLE = 1'b1;
+  localparam WB_ADDR_WIDTH = 32;
+  localparam WB_DATA_WIDTH = 32;
+  localparam WB_SEL_WIDTH  = WB_DATA_WIDTH / 8;
 
-  localparam READ = 1'b0;
+  localparam CLASSIC_CYCLE = 1'b0;
+  localparam BURST_CYCLE   = 1'b1;
+
+  localparam READ  = 1'b0;
   localparam WRITE = 1'b1;
 
-  localparam [2:0] CTI_CLASSIC = 3'b000;
-  localparam [2:0] CTI_CONST_BURST = 3'b001;
-  localparam [2:0] CTI_INC_BURST = 3'b010;
+  localparam [2:0] CTI_CLASSIC      = 3'b000;
+  localparam [2:0] CTI_CONST_BURST  = 3'b001;
+  localparam [2:0] CTI_INC_BURST    = 3'b010;
   localparam [2:0] CTI_END_OF_BURST = 3'b111;
 
-  localparam [1:0] BTE_LINEAR = 2'd0;
-  localparam [1:0] BTE_WRAP_4 = 2'd1;
-  localparam [1:0] BTE_WRAP_8 = 2'd2;
+  localparam [1:0] BTE_LINEAR  = 2'd0;
+  localparam [1:0] BTE_WRAP_4  = 2'd1;
+  localparam [1:0] BTE_WRAP_8  = 2'd2;
   localparam [1:0] BTE_WRAP_16 = 2'd3;
 
   //////////////////////////////////////////////////////////////////////////////
@@ -79,15 +83,15 @@ package peripheral_wb_pkg;
         CTI_CONST_BURST:  wb_is_last = 1'b0;
         CTI_INC_BURST:    wb_is_last = 1'b0;
         CTI_END_OF_BURST: wb_is_last = 1'b1;
-        default:          $display("%d : Illegal Wishbone B3 cycle type (%b)", $time, cti);
+        default:          wb_is_last = 1'b1;
       endcase
     end
   endfunction
 
   function [31:0] wb_next_adr;
     input [31:0] adr_i;
-    input [2:0] cti_i;
-    input [2:0] bte_i;
+    input [ 2:0] cti_i;
+    input [ 1:0] bte_i;
 
     input integer dw;
 

@@ -46,10 +46,10 @@ all: build simulate
 
 build:
 	if [ ! -e work ]; then vlib work; fi
-	vlog -sv +incdir+../../../../../../../rtl/verilog/code/pkg/ahb4 -f system.f
+	vlog -sv -f system.f
 
 simulate:
-	vsim -c -do run.do work.peripheral_mpram_testbench
+	vsim -c -do run.do work.peripheral_testbench
 
 clean:
 	rm -rf work transcript

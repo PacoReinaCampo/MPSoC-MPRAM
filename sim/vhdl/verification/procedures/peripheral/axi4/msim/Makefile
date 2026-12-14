@@ -46,10 +46,10 @@ all: build simulate
 
 build:
 	if [ ! -e work ]; then vlib work; fi
-	vlog -sv -f system.f
+	vcom -2008 -f system.f
 
 simulate:
-	vsim -c -do run.do work.peripheral_mpram_testbench
+	vsim -c -do run.do work.peripheral_types_testbench
 
 clean:
 	rm -rf work transcript
