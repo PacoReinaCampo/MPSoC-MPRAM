@@ -6,7 +6,7 @@ host0 [label="<<actor>>\nBus master 0",shape=plaintext];
 host1 [label="<<actor>>\nBus master 1",shape=plaintext];
 tester [label="<<actor>>\nVerification engineer",shape=plaintext];
 designer [label="<<actor>>\nSoC integrator",shape=plaintext];
-subgraph cluster_ram { label="MPRAM system boundary: openMSP430 BackBone"; color="#AABBCD"; style=rounded;
+subgraph cluster_ram { label="MPRAM system boundary: BackBone Bus"; color="#AABBCD"; style=rounded;
 read [label="Read shared memory",shape=ellipse];
 write [label="Write selected bytes",shape=ellipse];
 init [label="Initialize memory",shape=ellipse];
@@ -31,6 +31,6 @@ write -> decode [label="<<include>>",style=dashed];
 read -> readrule [label="<<include>>",style=dashed];
 init -> write [label="<<include>>",style=dashed];
 collision -> parallel [label="<<extend>> [overlapping bytes]",style=dashed];
-rules [label="openMSP430 BackBone | 512 x 16 bits = 1024 bytes | asynchronous read; synchronous\nbyte write\nWindow: 0x0200..0x05FF (byte addresses). Little-endian. Reset clears control, not\nmemory contents.\nNative 16-bit words with two byte write enables. Asynchronous read and synchronous\nwrite; no wait states or response handshake. No 32-bit atomic access across two\nwords. Window must be inside configured PER_SIZE (at least 0x0600 bytes for this\nexample).\nUnselected, reset or window miss: PER_DOUT=0; no write. No in-band error.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nCombinational reads show current storage: pre-edge old word, post-edge updated word.\nNo response latch.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
+rules [label="BackBone Bus | 512 x 16 bits = 1024 bytes | asynchronous read; synchronous\nbyte write\nWindow: 0x0200..0x05FF (byte addresses). Little-endian. Reset clears control, not\nmemory contents.\nNative 16-bit words with two byte write enables. Asynchronous read and synchronous\nwrite; no wait states or response handshake. No 32-bit atomic access across two\nwords. Window must be inside configured PER_SIZE (at least 0x0600 bytes for this\nexample).\nUnselected, reset or window miss: PER_DOUT=0; no write. No in-band error.\nAll ports share one logical array and one clock; PORTS >= 2 (default 2).\nEach port may issue one operation per edge; different words proceed in parallel.\nAt the same word, disjoint write byte lanes merge. Overlapping lanes: lowest port\nindex wins.\nBoth valid writes complete successfully; overlap is deterministic, not an error.\nCombinational reads show current storage: pre-edge old word, post-edge updated word.\nNo response latch.\nReset suppresses new operations, clears protocol state, preserves memory; no write\nrollback.",shape=note,style=filled,fillcolor="#FFF5DB",fontsize=9];
 
 }

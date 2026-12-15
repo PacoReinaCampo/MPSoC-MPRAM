@@ -14,7 +14,7 @@
 //              BackBone Bus Interface                                        //
 //                                                                            //
 ////////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2015-2016 by the author(s)
+// Copyright (c) 2015-2025 by the author(s)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -45,20 +45,33 @@
 //   Olivier Girard <olgirard@gmail.com>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// 16-bit BackBone Bus Multi-Port RAM
 module peripheral_mpram_bb #(
-  parameter AW             = 6,    // Address bus
-  parameter DW             = 16,   // Data bus
-  parameter MEM_SIZE       = 256,  // Memory size in bytes
-  parameter CORES_PER_TILE = 8
+  parameter [14:0] BASE_ADDR      = peripheral_bb_pkg::BB_BASE_ADDR,  // Peripheral base byte address
+  parameter        MEM_SIZE       = 256,                              // Memory size in bytes
+  parameter        AW             = $clog2(MEM_SIZE/2),               // Word address width
+  parameter        DW             = peripheral_bb_pkg::BB_DATA_WIDTH, // Data bus width (16-bit)
+  parameter        CORES_PER_TILE = 8
 ) (
-  input ram_clk,  // RAM clock
-
-  input  [CORES_PER_TILE-1:0][AW-1:0] ram_addr,  // RAM address
-  output [CORES_PER_TILE-1:0][DW-1:0] ram_dout,  // RAM data output
-  input  [CORES_PER_TILE-1:0][DW-1:0] ram_din,   // RAM data input
-  input  [CORES_PER_TILE-1:0]         ram_cen,   // RAM chip enable (low active)
-  input  [CORES_PER_TILE-1:0][   1:0] ram_wen    // RAM write enable (low active)
+  output [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_DATA_WIDTH-1:0] per_dout,  // Peripheral data output
+  input                                                             mclk,      // Main system clock
+  input  [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_ADDR_WIDTH-1:0] per_addr,  // Peripheral address (14-bit word address)
+  input  [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_DATA_WIDTH-1:0] per_din,   // Peripheral data input
+  input  [CORES_PER_TILE-1:0]                                       per_en,    // Peripheral enable (high active)
+  input  [CORES_PER_TILE-1:0][  peripheral_bb_pkg::BB_WE_WIDTH-1:0] per_we,    // Peripheral write enable (high active, byte strobes)
+  input                                                             puc_rst    // Main system reset (high active)
 );
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Constants
+  //////////////////////////////////////////////////////////////////////////////
+
+  localparam BB_ADDR_WIDTH = peripheral_bb_pkg::BB_ADDR_WIDTH;
+  localparam BB_DATA_WIDTH = peripheral_bb_pkg::BB_DATA_WIDTH;
+  localparam BB_WE_WIDTH   = peripheral_bb_pkg::BB_WE_WIDTH;
+
+  localparam [BB_ADDR_WIDTH-1:0] BASE_WORD = BASE_ADDR[14:1];
+  localparam                     MEM_WORDS = MEM_SIZE / 2;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
@@ -66,9 +79,13 @@ module peripheral_mpram_bb #(
 
   genvar t;
 
-  reg  [AW-1:0] ram_addr_reg[CORES_PER_TILE];
-  wire          ram_en      [CORES_PER_TILE];
-  wire [   1:0] ram_we      [CORES_PER_TILE];
+  wire                     reg_sel    [CORES_PER_TILE];
+  wire [BB_ADDR_WIDTH-1:0] word_offset[CORES_PER_TILE];
+  wire [           AW-1:0] mem_addr   [CORES_PER_TILE];
+  wire                     reg_read   [CORES_PER_TILE];
+  wire [  BB_WE_WIDTH-1:0] reg_we     [CORES_PER_TILE];
+  wire                     reg_rd     [CORES_PER_TILE];
+  wire [           DW-1:0] mem_dout   [CORES_PER_TILE];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
@@ -76,27 +93,34 @@ module peripheral_mpram_bb #(
 
   generate
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
-      assign ram_en[t] = ~ram_cen[t] & (ram_addr[t] < (MEM_SIZE / 2));
-      assign ram_we[t] = {ram_en[t] & ~ram_wen[t][1], ram_en[t] & ~ram_wen[t][0]};
+      // 1) Address decoder
+      assign reg_sel[t]     = per_en[t] & (per_addr[t] >= BASE_WORD) & (per_addr[t] < (BASE_WORD + MEM_WORDS[BB_ADDR_WIDTH-1:0]));
+      assign word_offset[t] = per_addr[t] - BASE_WORD;
+      assign mem_addr[t]    = word_offset[t][AW-1:0];
 
-      always @(posedge ram_clk) begin
-        if (ram_en[t]) begin
-          ram_addr_reg[t] <= ram_addr[t];
-        end
-      end
+      // 2) Read / byte-lane write enables
+      assign reg_read[t]    = ~(|per_we[t]);
+      assign reg_we[t]      = {reg_sel[t] & per_we[t][1], reg_sel[t] & per_we[t][0]};
+      assign reg_rd[t]      = reg_sel[t] & reg_read[t];
 
+      // 3) Generic 16-bit MPRAM storage
       peripheral_mpram_generic_bb #(
         .AW      (AW),
         .DW      (DW),
         .MEM_SIZE(MEM_SIZE)
       ) mpram_generic_bb (
-        .clk  (ram_clk),
-        .we   (ram_we[t]),
-        .din  (ram_din[t]),
-        .waddr(ram_addr[t]),
-        .raddr(ram_addr_reg[t]),
-        .dout (ram_dout[t])
+        .clk    (mclk),
+        .puc_rst(puc_rst),
+        .we     (reg_we[t]),
+        .din    (per_din[t]),
+        .waddr  (mem_addr[t]),
+        .raddr  (mem_addr[t]),
+        .dout   (mem_dout[t])
       );
+
+      // 4) Data output generation (OR-bus compatible: 16'h0000 when unselected or during write)
+      assign per_dout[t] = reg_rd[t] ? mem_dout[t] : {BB_DATA_WIDTH{1'b0}};
     end
   endgenerate
+
 endmodule  // peripheral_mpram_bb
