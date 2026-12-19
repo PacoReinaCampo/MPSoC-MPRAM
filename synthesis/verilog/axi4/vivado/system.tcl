@@ -42,20 +42,25 @@
 ##                                                                               ##
 ###################################################################################
 
-read_verilog -sv ../../../../rtl/verilog/code/peripheral/axi4/peripheral_mpram_axi4.sv
+set sources [list \
+  ../../../../rtl/verilog/code/peripheral/axi4/peripheral_mpram_generic_axi4.sv \
+  ../../../../rtl/verilog/code/peripheral/axi4/peripheral_mpram_axi4.sv]
 
-read_verilog -sv peripheral_mpram_synthesis.sv
-
+read_verilog -sv $sources
+read_verilog ../ip/src/peripheral_mpram_axi4_verilog.v
 read_xdc system.xdc
 
-synth_design -part xc7z020-clg484-1 -top peripheral_mpram_synthesis
+synth_design -part xc7z020clg484-1 -mode out_of_context -top peripheral_mpram_axi4_verilog
 
 opt_design
 place_design
 route_design
 
-report_utilization
-report_timing
+report_utilization -file utilization.rpt
+report_timing_summary -file timing.rpt
 
 write_edif -force system.edif
-write_bitstream -force system.bit
+write_checkpoint -force system.dcp
+
+close_project
+source package.tcl

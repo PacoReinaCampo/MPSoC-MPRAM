@@ -42,10 +42,20 @@
 ##                                                                               ##
 ###################################################################################
 
+SV2V ?= sv2v
+export PATH := $(PATH):$(HOME)/.local/bin
+
+SOURCES = ../../../../rtl/verilog/code/pkg/peripheral/tl/peripheral_tl_pkg.sv \
+          ../../../../rtl/verilog/code/peripheral/tl/peripheral_mpram_generic_tl.sv \
+          ../../../../rtl/verilog/code/peripheral/tl/peripheral_mpram_tl.sv
+
+.PHONY: all synthesize clean
+
 all: synthesize
 
 synthesize:
+	$(SV2V) -DSYNTHESIS --top=peripheral_mpram_tl $(SOURCES) > system.v
 	yosys -s system.ys
 
 clean:
-	rm -rf *.edif
+	rm -f system.v system.edif abc.history

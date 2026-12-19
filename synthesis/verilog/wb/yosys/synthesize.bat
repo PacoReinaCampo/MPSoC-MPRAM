@@ -43,7 +43,14 @@
 :::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
 
 @echo off
-call ../../../../settings64_yosys.bat
+cd /d "%~dp0" || exit /b 1
+call ..\..\..\..\settings64_yosys.bat
+
+if not defined SV2V set "SV2V=sv2v"
+"%SV2V%" -DSYNTHESIS --top=peripheral_mpram_wb ^
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_mpram_generic_wb.sv ^
+  ../../../../rtl/verilog/code/peripheral/wb/peripheral_mpram_wb.sv > system.v
+if errorlevel 1 exit /b 1
 
 yosys -s system.ys
-pause
+exit /b %errorlevel%
