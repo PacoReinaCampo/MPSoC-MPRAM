@@ -42,90 +42,42 @@
 ##                                                                               ##
 ###################################################################################
 
-# Package the TileLink peripheral and its RTL sources.
-set ip_dir [file normalize ../ip]
+# Package the AXI4 slave and its RTL sources.
+set script_dir [file dirname [file normalize [info script]]]
+set ip_dir [file normalize $script_dir/../ip]
+set rtl_dir [file normalize $script_dir/../../../../../rtl]
+
+set sources [list \
+  $rtl_dir/vhdl/code/pkg/core/vhdl_pkg.vhd \
+  $rtl_dir/vhdl/code/peripheral/axi4/peripheral_mpram_generic_axi4.vhd \
+  $rtl_dir/vhdl/code/peripheral/axi4/peripheral_mpram_axi4.vhd]
+
 file mkdir $ip_dir/src
-set top peripheral_mpram_tl_vhdl
+set top peripheral_mpram_axi4_vhdl
 
 create_project -in_memory -part xc7z020clg484-1
 set_property target_language VHDL [current_project]
-set_property ip_repo_paths [list $ip_dir/interfaces] [current_project]
-update_ip_catalog
 
 foreach source_file $sources {
   file copy -force $source_file $ip_dir/src
   add_files -norecurse $ip_dir/src/[file tail $source_file]
 }
-add_files -norecurse $ip_dir/src/$top.vhd
+add_files -norecurse $ip_dir/src/peripheral_mpram_axi4_vhdl.vhd
 set_property file_type {VHDL 2008} [get_files *.vhd]
-set_property file_type VHDL [get_files $top.vhd]
+set_property file_type VHDL [get_files peripheral_mpram_axi4_vhdl.vhd]
 set_property top $top [current_fileset]
 update_compile_order -fileset sources_1
 
 ipx::package_project -root_dir $ip_dir -vendor queenfield.tech -library peripheral -taxonomy /UserIP -force_update_compile_order -force
 set core [ipx::current_core]
 set_property name $top $core
-set_property display_name {MPSoC MPRAM TL (VHDL)} $core
-set_property description {MPRAM with the native BIU interface} $core
+set_property display_name {MPSoC MPRAM AXI4 (VHDL)} $core
+set_property description {Eight independent 8 KiB memory banks with 64-bit AXI4 slave interfaces and byte enables} $core
 
-# Replace inferred interfaces with the exact port maps of this configuration.
-foreach item [ipx::get_bus_interfaces -of_objects $core] {
-  ipx::remove_bus_interface [get_property name $item] $core
-}
-foreach item [ipx::get_memory_maps -of_objects $core] {
-  ipx::remove_memory_map [get_property name $item] $core
-}
-foreach item [ipx::get_address_spaces -of_objects $core] {
-  ipx::remove_address_space [get_property name $item] $core
-}
-
-foreach name {s00_biu s01_biu s02_biu s03_biu s04_biu s05_biu s06_biu s07_biu} {
-  set bus [ipx::add_bus_interface $name $core]
-  set_property bus_type_vlnv queenfield.tech:interface:biu:1.0 $bus
-  set_property abstraction_type_vlnv queenfield.tech:interface:biu_rtl:1.0 $bus
-  set_property interface_mode slave $bus
-  foreach {logical physical} {
-    STB             stb
-    STB_ACK         stb_ack
-    D_ACK           d_ack
-    D               d
-    ADRI            adri
-    ADRO            adro
-    SIZE            size
-    TYPE            type
-    PROT            prot
-    LOCK            lock
-    WE              we
-    Q               q
-    ACK             ack
-    ERR             err
-  } {
-    set_property physical_name ${name}_$physical [ipx::add_port_map $logical $bus]
-  }
-}
-
-set reset [ipx::add_bus_interface rst $core]
-set_property bus_type_vlnv xilinx.com:signal:reset:1.0 $reset
-set_property abstraction_type_vlnv xilinx.com:signal:reset_rtl:1.0 $reset
-set_property interface_mode slave $reset
-set_property physical_name rst [ipx::add_port_map RST $reset]
-set_property value ACTIVE_LOW [ipx::add_bus_parameter POLARITY $reset]
-
-set clock [ipx::add_bus_interface clk $core]
-set_property bus_type_vlnv xilinx.com:signal:clock:1.0 $clock
-set_property abstraction_type_vlnv xilinx.com:signal:clock_rtl:1.0 $clock
-set_property interface_mode slave $clock
-set_property physical_name clk [ipx::add_port_map CLK $clock]
-set_property value s00_biu:s01_biu:s02_biu:s03_biu:s04_biu:s05_biu:s06_biu:s07_biu [ipx::add_bus_parameter ASSOCIATED_BUSIF $clock]
-set_property value rst [ipx::add_bus_parameter ASSOCIATED_RESET $clock]
-
-# The wrapper and its dependencies use VHDL-2008.
-foreach group [ipx::get_file_groups -of_objects $core] {
-  foreach file [ipx::get_files -of_objects $group] {
-    if {[file tail [get_property name $file]] eq "$top.vhd"} {
-      set_property type vhdlSource-2008 $file
-    }
-  }
+# The memory supports narrow transfers and byte enables.
+foreach bus [ipx::get_bus_interfaces s*_axi -of_objects $core] {
+  set_property value AXI4 [ipx::add_bus_parameter PROTOCOL $bus]
+  set_property value 1 [ipx::add_bus_parameter SUPPORTS_NARROW_BURST $bus]
 }
 
 ipx::create_xgui_files $core
