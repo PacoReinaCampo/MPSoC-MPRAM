@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the APB4 clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic pclk
 );
+  // Bus reset, request and response signals.
   logic                  presetn;
   logic [PADDR_SIZE-1:0] paddr;
   logic [           2:0] pprot;

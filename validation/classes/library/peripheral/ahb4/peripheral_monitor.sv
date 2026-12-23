@@ -38,21 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// AHB4 test component. Collect responses and pass observed transactions to the scoreboard.
 class peripheral_monitor;
+  // Virtual handle for accessing the physical bus signals.
   virtual peripheral_design_if vif;
+  // Queue observations for the reference model.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
+  // Bind the response queue and bus interface.
+  function new(mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Completed transfers awaiting comparison.
+               virtual peripheral_design_if vif);  // Shared bus pins driven and sampled by the test.
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    this.vif = vif;
+    this.vif                   = vif;
   endfunction
 
+  // Sample bus activity and publish completed transactions.
   task run();
+    // Snapshot of a completed bus transaction.
     peripheral_transaction obs;
     forever begin
       @(posedge vif.hclk);
-      if (vif.hresetn && vif.hsel && vif.hready &&
-          (vif.htrans == HTRANS_NONSEQ || vif.htrans == HTRANS_SEQ)) begin
+      if (vif.hresetn && vif.hsel && vif.hready && (vif.htrans == HTRANS_NONSEQ || vif.htrans == HTRANS_SEQ)) begin
+        // Save the address phase until the data phase completes.
         logic [31:0] cap_addr;
         logic        cap_write;
         logic [ 2:0] cap_size;
@@ -62,11 +69,10 @@ class peripheral_monitor;
         // Wait for data phase completion
         @(posedge vif.hclk);
         while (vif.hreadyout !== 1'b1) @(posedge vif.hclk);
-        obs = new();
+        obs          = new();
         obs.addr     = cap_addr;
         obs.is_write = cap_write;
-        obs.strb     = (cap_size == HSIZE_BYTE)  ? 4'b0001 :
-                       (cap_size == HSIZE_HWORD) ? 4'b0011 : 4'b1111;
+        obs.strb     = (cap_size == HSIZE_BYTE) ? 4'b0001 : (cap_size == HSIZE_HWORD) ? 4'b0011 : 4'b1111;
         obs.wdata    = vif.hwdata;
         obs.rdata    = vif.hrdata;
         obs.err      = (vif.hresp == HRESP_ERROR);

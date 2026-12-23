@@ -38,16 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Wishbone test component. Describe a bus request and its sampled response.
 class peripheral_transaction;
-  rand bit [31:0] addr;
-  rand bit [31:0] wdata;
-  rand bit [3:0] strb;
-  bit      [2:0] cti = CTI_CLASSIC;
-  bit      [1:0] bte = BTE_LINEAR;
-  bit                 is_write;
-  bit      [31:0] rdata;
-  bit                 err;
+  rand bit [31:0] addr;  // Address constrained by the test.
+  rand bit [31:0] wdata;  // Data to drive on a write.
+  rand bit [ 3:0] strb;  // Byte lanes enabled by the request.
 
-  constraint addr_c { addr[1:0] == 2'b00; addr inside {[32'h0000_0000:32'h0000_003C]}; }
-  constraint strb_c { strb != '0; }
+  // Default to a classic cycle with linear burst addressing.
+  bit [ 2:0] cti       = CTI_CLASSIC;
+  bit [ 1:0] bte       = BTE_LINEAR;
+  // Direction and response fields for this transfer.
+  bit        is_write;
+  bit [31:0] rdata;
+  bit        err;
+
+  constraint addr_c {
+    addr[1:0] == 2'b00;
+    addr inside {[32'h0000_0000 : 32'h0000_003C]};
+  }
+  constraint strb_c {strb != '0;}
 endclass

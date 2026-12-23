@@ -38,21 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Wishbone test component. Collect responses and pass observed transactions to the scoreboard.
 class peripheral_monitor;
+  // Virtual handle for accessing the physical bus signals.
   virtual peripheral_design_if vif;
+  // Queue observations for the reference model.
   mailbox #(peripheral_transaction) monitor_to_scoreboard;
 
-  function new(mailbox #(peripheral_transaction) monitor_to_scoreboard, virtual peripheral_design_if vif);
+  // Bind the response queue and bus interface.
+  function new(mailbox#(peripheral_transaction) monitor_to_scoreboard,  // Completed transfers awaiting comparison.
+               virtual peripheral_design_if vif);  // Shared bus pins driven and sampled by the test.
     this.monitor_to_scoreboard = monitor_to_scoreboard;
-    this.vif = vif;
+    this.vif                   = vif;
   endfunction
 
+  // Sample bus activity and publish completed transactions.
   task run();
+    // Snapshot of a completed bus transaction.
     peripheral_transaction obs;
     forever begin
       @(posedge vif.wb_clk_i);
       if (!vif.wb_rst_i && vif.wb_cyc_i && vif.wb_stb_i && (vif.wb_ack_o || vif.wb_err_o)) begin
-        obs = new();
+        obs          = new();
         obs.addr     = vif.wb_adr_i;
         obs.is_write = vif.wb_we_i;
         obs.strb     = vif.wb_sel_i;

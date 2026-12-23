@@ -42,10 +42,12 @@ import peripheral_tl_pkg::*;
 
 // TileLink 1.8 TL-UL (Uncached Lightweight) Slave Template
 module peripheral_design #(
+  // Number of addressable data words.
   parameter MEM_DEPTH = 64
 ) (
-  input  logic                       clk,
-  input  logic                       rst_n,
+  // TileLink clock and active-low asynchronous reset.
+  input logic clk,
+  input logic rst_n,
 
   // Channel A (Master -> Slave)
   input  logic                       a_valid,
@@ -72,20 +74,26 @@ module peripheral_design #(
   output logic                       d_corrupt
 );
 
-  logic [TL_DATA_WIDTH-1:0] memory [0:MEM_DEPTH-1];
+  // Word storage for transactions accepted by the bus interface.
+  logic [TL_DATA_WIDTH-1:0] memory[0:MEM_DEPTH-1];
 
+  // Decode a word index from bits 7 through 2 and reject addresses above the 256-byte window.
   wire [5:0] word_idx = a_address[7:2];
   wire       addr_oob = (a_address[TL_ADDR_WIDTH-1:8] != '0);
+
+  // Index the complete array when clearing memory during reset.
+  integer reset_word_index;
+  // Select a byte lane during a strobed write.
+  integer write_byte_index;
 
   // Ready for a new request when no response is pending (no combinational loop)
   assign a_ready = !d_valid;
 
-  integer i, b;
-
-  always @(posedge clk or negedge rst_n) begin
+  // Accept one request and hold the response until the receiving channel is ready.
+  always @(posedge clk or negedge rst_n) begin : p_bus_transfer
     if (!rst_n) begin
-      for (i = 0; i < MEM_DEPTH; i = i + 1) begin
-        memory[i] <= '0;
+      for (reset_word_index = 0; reset_word_index < MEM_DEPTH; reset_word_index = reset_word_index + 1) begin
+        memory[reset_word_index] <= '0;
       end
       d_valid   <= 1'b0;
       d_opcode  <= TL_D_ACCESS_ACK;
@@ -109,8 +117,7 @@ module peripheral_design #(
         d_sink   <= 1'b0;
 
         case (a_opcode)
-          TL_A_PUT_FULL_DATA,
-          TL_A_PUT_PARTIAL_DATA: begin
+          TL_A_PUT_FULL_DATA, TL_A_PUT_PARTIAL_DATA: begin
             d_opcode  <= TL_D_ACCESS_ACK;
             d_data    <= '0;
             d_corrupt <= 1'b0;
@@ -118,9 +125,11 @@ module peripheral_design #(
               d_denied <= 1'b1;
             end else begin
               d_denied <= 1'b0;
-              for (b = 0; b < TL_MASK_WIDTH; b = b + 1) begin
-                if (a_mask[b]) begin
-                  memory[word_idx][8*b +: 8] <= a_data[8*b +: 8];
+              for (
+                write_byte_index = 0; write_byte_index < TL_MASK_WIDTH; write_byte_index = write_byte_index + 1
+              ) begin
+                if (a_mask[write_byte_index]) begin
+                  memory[word_idx][8*write_byte_index+:8] <= a_data[8*write_byte_index+:8];
                 end
               end
             end

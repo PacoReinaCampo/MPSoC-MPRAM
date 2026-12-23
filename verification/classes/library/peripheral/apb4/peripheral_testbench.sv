@@ -42,31 +42,38 @@
 
 import peripheral_apb4_pkg::*;
 
+// Connect the APB4 target to the class-based test environment.
 module peripheral_testbench;
+  // Two-state bus clock starts low.
   bit pclk;
 
+  // Keep the clock process unnamed to preserve the XSim random sequence for class stimulus.
   always #5 pclk = ~pclk;
 
-  peripheral_design_if vif (pclk);
+  // Connect the shared bus interface to the clock source.
+  peripheral_design_if u_bus (pclk);
 
-  peripheral_design dut (
-    .pclk   (vif.pclk),
-    .presetn(vif.presetn),
-    .paddr  (vif.paddr),
-    .pprot  (vif.pprot),
-    .psel   (vif.psel),
-    .penable(vif.penable),
-    .pwrite (vif.pwrite),
-    .pwdata (vif.pwdata),
-    .pstrb  (vif.pstrb),
-    .pready (vif.pready),
-    .prdata (vif.prdata),
-    .pslverr(vif.pslverr)
+  // Route APB4 pins between the test interface and the target.
+  peripheral_design u_dut (
+    .pclk   (u_bus.pclk),
+    .presetn(u_bus.presetn),
+    .paddr  (u_bus.paddr),
+    .pprot  (u_bus.pprot),
+    .psel   (u_bus.psel),
+    .penable(u_bus.penable),
+    .pwrite (u_bus.pwrite),
+    .pwdata (u_bus.pwdata),
+    .pstrb  (u_bus.pstrb),
+    .pready (u_bus.pready),
+    .prdata (u_bus.prdata),
+    .pslverr(u_bus.pslverr)
   );
 
-  peripheral_test t1 (vif);
+  // Start the class environment on this interface.
+  peripheral_test u_test (u_bus);
 
-  initial begin
+  // Record all signals below the testbench.
+  initial begin : p_dump_waveforms
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
   end

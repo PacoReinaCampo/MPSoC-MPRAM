@@ -40,11 +40,11 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
-package peripheral_biu_pkg is
+package peripheral_biu_pkg is -- Define burst encoding values for the processor bus interface.
 
   -- TILELINK Constants Package
   constant HSIZE_BYTE  : std_logic_vector(2 downto 0) := "000";
@@ -54,6 +54,7 @@ package peripheral_biu_pkg is
   constant HSIZE_QWORD : std_logic_vector(2 downto 0) := "100";
   constant UNDEF_SIZE  : std_logic_vector(2 downto 0) := "XXX";
 
+  -- Bus interface burst encodings for single, increasing and wrapped requests.
   constant HBURST_SINGLE : std_logic_vector(2 downto 0) := "000";
   constant HBURST_INCR   : std_logic_vector(2 downto 0) := "001";
   constant HBURST_WRAP4  : std_logic_vector(2 downto 0) := "010";
@@ -62,7 +63,9 @@ package peripheral_biu_pkg is
   constant HBURST_INCR8  : std_logic_vector(2 downto 0) := "101";
   constant HBURST_WRAP16 : std_logic_vector(2 downto 0) := "110";
   constant HBURST_INCR16 : std_logic_vector(2 downto 0) := "111";
-  constant UNDEF_BURST   : std_logic_vector(2 downto 0) := "XXX";
+
+  -- Fallback encoding used when a burst type has no defined representation.
+  constant UNDEF_BURST : std_logic_vector(2 downto 0) := "XXX";
 
   -- Enumeration Codes
   constant PROT_INSTRUCTION  : std_logic_vector(2 downto 0) := "000";
@@ -85,12 +88,13 @@ package peripheral_biu_pkg is
 end peripheral_biu_pkg;
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
 
-package peripheral_tl_pkg is
+package peripheral_tl_pkg is -- Define the TileLink fields and encodings shared by the bus interfaces.
 
   -- TileLink 1.8 TL-UL widths
+  -- TileLink address, payload, mask, size and source field widths.
   constant TL_ADDR_WIDTH   : integer := 32;
   constant TL_DATA_WIDTH   : integer := 32;
   constant TL_MASK_WIDTH   : integer := TL_DATA_WIDTH / 8;

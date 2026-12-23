@@ -40,48 +40,62 @@
 
 import peripheral_biu_pkg::*;
 
-module peripheral_mpram_tl #(
+module peripheral_mpram_tl #(  // Map TileLink transactions onto a separate memory port for each core.
+  // Memory data word width in bits.
   parameter XLEN           = 64,
+  // Bus byte-address width in bits.
   parameter PLEN           = 64,
+  // Word-address width used at the memory port.
   parameter MEM_ABITS      = 10,
+  // Number of independent memory ports.
   parameter CORES_PER_TILE = 8
 ) (
+  // Active-low asynchronous reset for the request and acknowledgment state.
   input wire rst,
   input wire clk,
 
   // TILELINK Bus (Core ports)
-  input  wire  [CORES_PER_TILE-1:0]           biu_stb_i,      // strobe
-  output logic [CORES_PER_TILE-1:0]           biu_stb_ack_o,  // strobe acknowledge; can send new strobe
-  output logic [CORES_PER_TILE-1:0]           biu_d_ack_o,    // data acknowledge (send new biu_d_i); for pipelined buses
-  input  wire  [CORES_PER_TILE-1:0][PLEN-1:0] biu_adri_i,
+  input wire [CORES_PER_TILE-1:0] biu_stb_i,  // strobe
+  output logic [CORES_PER_TILE-1:0] biu_stb_ack_o,  // strobe acknowledge; can send new strobe
+  output logic [CORES_PER_TILE-1:0] biu_d_ack_o,  // data acknowledge (send new biu_d_i); for pipelined buses
+  input wire [CORES_PER_TILE-1:0][PLEN-1:0] biu_adri_i,
   output logic [CORES_PER_TILE-1:0][PLEN-1:0] biu_adro_o,
-  input  wire  [CORES_PER_TILE-1:0][     2:0] biu_size_i,     // transfer size
-  input  wire  [CORES_PER_TILE-1:0][     2:0] biu_type_i,     // burst type
-  input  wire  [CORES_PER_TILE-1:0][     2:0] biu_prot_i,     // protection
-  input  wire  [CORES_PER_TILE-1:0]           biu_lock_i,
-  input  wire  [CORES_PER_TILE-1:0]           biu_we_i,
-  input  wire  [CORES_PER_TILE-1:0][XLEN-1:0] biu_d_i,
+  input wire [CORES_PER_TILE-1:0][2:0] biu_size_i,  // transfer size
+  input wire [CORES_PER_TILE-1:0][2:0] biu_type_i,  // burst type
+  input wire [CORES_PER_TILE-1:0][2:0] biu_prot_i,  // protection
+  // Lock attribute and write request payload from the bus interface.
+  input wire [CORES_PER_TILE-1:0] biu_lock_i,
+  input wire [CORES_PER_TILE-1:0] biu_we_i,
+  input wire [CORES_PER_TILE-1:0][XLEN-1:0] biu_d_i,
+  // Read data returned from the selected memory port.
   output logic [CORES_PER_TILE-1:0][XLEN-1:0] biu_q_o,
-  output logic [CORES_PER_TILE-1:0]           biu_ack_o,      // transfer acknowledge
-  output logic [CORES_PER_TILE-1:0]           biu_err_o       // transfer error
+  output logic [CORES_PER_TILE-1:0] biu_ack_o,  // transfer acknowledge
+  output logic [CORES_PER_TILE-1:0] biu_err_o  // transfer error
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Number of byte-enable lanes per memory word.
   localparam BE_SIZE = (XLEN + 7) / 8;
   localparam ADDR_LSB = $clog2(BE_SIZE);
 
   // HPROT
-  localparam HPROT_OPCODE         = 4'b0000;
-  localparam HPROT_DATA           = 4'b0001;
-  localparam HPROT_USER           = 4'b0000;
-  localparam HPROT_PRIVILEGED     = 4'b0010;
+  localparam HPROT_OPCODE = 4'b0000;
+  localparam HPROT_DATA = 4'b0001;
+  localparam HPROT_USER = 4'b0000;
+  localparam HPROT_PRIVILEGED = 4'b0010;
   localparam HPROT_NON_BUFFERABLE = 4'b0000;
-  localparam HPROT_BUFFERABLE     = 4'b0100;
-  localparam HPROT_NON_CACHEABLE  = 4'b0000;
-  localparam HPROT_CACHEABLE      = 4'b1000;
+  localparam HPROT_BUFFERABLE = 4'b0100;
+  localparam HPROT_NON_CACHEABLE = 4'b0000;
+  localparam HPROT_CACHEABLE = 4'b1000;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Elaboration index
+  //////////////////////////////////////////////////////////////////////////////
+
+  genvar t;
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -171,8 +185,8 @@ module peripheral_mpram_tl #(
 
   // calculate next burst address
   function automatic [PLEN-1:0] nxt_addr;
-    input [PLEN-1:0] addr;    // current address
-    input [     2:0] hburst;  // hburst
+    input [PLEN-1:0] addr;  // current address
+    input [2:0] hburst;  // hburst
 
     // next linear address
     if (XLEN == 32) begin
@@ -198,25 +212,22 @@ module peripheral_mpram_tl #(
   endfunction
 
   //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
-
-  genvar t;
-
-  //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   generate
+    // Replicate the bus decoding and storage for each attached core.
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
-      logic [      2:0] hburst;
-      logic [      3:0] burst_cnt;
+      // Burst metadata and progress tracked for the requested transfer.
+      logic [2:0] hburst;
+      logic [3:0] burst_cnt;
 
-      logic             data_ena;
-      logic             data_ena_d;
-      logic             biu_err_int;
-      logic [ PLEN-1:0] biu_adro_int;
+      logic            data_ena;
+      logic            data_ena_d;
+      logic            biu_err_int;
+      logic [PLEN-1:0] biu_adro_int;
 
+      // Qualify the operation presented to the underlying memory port.
       logic               req_int;
       logic               we_int;
       logic [BE_SIZE-1:0] be_int;
@@ -225,7 +236,8 @@ module peripheral_mpram_tl #(
       logic [   XLEN-1:0] data_o_int;
 
       // State Machine
-      always @(posedge clk, negedge rst) begin
+      // Track requests, burst progression and memory write controls.
+      always @(posedge clk, negedge rst) begin : p_request_control
         if (~rst) begin
           data_ena    <= 1'b0;
           biu_err_int <= 1'b0;
@@ -261,7 +273,8 @@ module peripheral_mpram_tl #(
       end
 
       // Data section
-      always @(posedge clk, negedge rst) begin
+      // Register the bus data and acknowledged address.
+      always @(posedge clk, negedge rst) begin : p_transfer_data
         if (~rst) begin
           data_o_int   <= '0;
           biu_adro_int <= '0;
@@ -271,7 +284,8 @@ module peripheral_mpram_tl #(
         end
       end
 
-      always @(posedge clk, negedge rst) begin
+      // Delay the data enable for the read acknowledgment.
+      always @(posedge clk, negedge rst) begin : p_read_ack_delay
         if (~rst) begin
           data_ena_d <= 1'b0;
         end else begin
@@ -286,10 +300,10 @@ module peripheral_mpram_tl #(
       assign biu_stb_ack_o[t] = ~|burst_cnt & biu_stb_i[t] & ~biu_err_int;
       assign biu_err_o[t]     = biu_err_int;
 
-      peripheral_mpram_generic_tl #(
+      peripheral_mpram_generic_tl #(  // Connect this core's decoded request and byte strobes to its RAM.
         .PLEN(MEM_ABITS),
         .XLEN(XLEN)
-      ) mpram_generic_tl (
+      ) u_memory (
         .rst(rst),
         .clk(clk),
 

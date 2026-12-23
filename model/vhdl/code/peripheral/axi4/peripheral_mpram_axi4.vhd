@@ -5,79 +5,101 @@
 -- Read outputs sample the old word when a write completes on the same edge.
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Expose one shared memory through independently controlled AXI4 ports.
 
 entity peripheral_mpram_axi4 is
   generic (
-    PORTS              : positive              := 2;
-    DEPTH_WORDS        : positive              := 256;
-    ID_WIDTH      : integer               := 4;
-    BASE_ADDR     : unsigned(31 downto 0) := x"00000000"
+    -- Port count, shared word capacity and address mapping for this RAM.
+    PORTS       : positive              := 2;
+    DEPTH_WORDS : positive              := 256;
+    ID_WIDTH    : integer               := 4;
+    BASE_ADDR   : unsigned(31 downto 0) := x"00000000"
   );
   port (
-    aclk     : in  std_logic;
-    aresetn  : in  std_logic;
+    -- Shared AXI4 clock and reset for all five channels.
+    aclk    : in    std_logic;
+    aresetn : in    std_logic;
 
     -- AXI4 write address channel (AW).
-    awid     : in  std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
-    awaddr   : in  std_logic_vector(32 * PORTS - 1 downto 0);
-    awlen    : in  std_logic_vector(8 * PORTS - 1 downto 0);
-    awsize   : in  std_logic_vector(3 * PORTS - 1 downto 0);
-    awburst  : in  std_logic_vector(2 * PORTS - 1 downto 0);
-    awlock   : in  std_logic_vector(PORTS - 1 downto 0);
-    awcache  : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    awprot   : in  std_logic_vector(3 * PORTS - 1 downto 0);
-    awqos    : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    awregion : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    awvalid  : in  std_logic_vector(PORTS - 1 downto 0);
-    awready  : out std_logic_vector(PORTS - 1 downto 0);
+    awid     : in    std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
+    awaddr   : in    std_logic_vector(32 * PORTS - 1 downto 0);
+    awlen    : in    std_logic_vector(8 * PORTS - 1 downto 0);
+    awsize   : in    std_logic_vector(3 * PORTS - 1 downto 0);
+    awburst  : in    std_logic_vector(2 * PORTS - 1 downto 0);
+    awlock   : in    std_logic_vector(PORTS - 1 downto 0);
+    awcache  : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    awprot   : in    std_logic_vector(3 * PORTS - 1 downto 0);
+    awqos    : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    awregion : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    awvalid  : in    std_logic_vector(PORTS - 1 downto 0);
+    awready  : out   std_logic_vector(PORTS - 1 downto 0);
 
     -- AXI4 write data channel (W).
-    wdata    : in  std_logic_vector(32 * PORTS - 1 downto 0);
-    wstrb    : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    wlast    : in  std_logic_vector(PORTS - 1 downto 0);
-    wvalid   : in  std_logic_vector(PORTS - 1 downto 0);
-    wready   : out std_logic_vector(PORTS - 1 downto 0);
+    wdata  : in    std_logic_vector(32 * PORTS - 1 downto 0);
+    wstrb  : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    wlast  : in    std_logic_vector(PORTS - 1 downto 0);
+    wvalid : in    std_logic_vector(PORTS - 1 downto 0);
+    wready : out   std_logic_vector(PORTS - 1 downto 0);
 
     -- AXI4 write response channel (B).
-    bid      : out std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
-    bresp    : out std_logic_vector(2 * PORTS - 1 downto 0);
-    bvalid   : out std_logic_vector(PORTS - 1 downto 0);
-    bready   : in  std_logic_vector(PORTS - 1 downto 0);
+    bid    : out   std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
+    bresp  : out   std_logic_vector(2 * PORTS - 1 downto 0);
+    bvalid : out   std_logic_vector(PORTS - 1 downto 0);
+    bready : in    std_logic_vector(PORTS - 1 downto 0);
 
     -- AXI4 read address channel (AR).
-    arid     : in  std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
-    araddr   : in  std_logic_vector(32 * PORTS - 1 downto 0);
-    arlen    : in  std_logic_vector(8 * PORTS - 1 downto 0);
-    arsize   : in  std_logic_vector(3 * PORTS - 1 downto 0);
-    arburst  : in  std_logic_vector(2 * PORTS - 1 downto 0);
-    arlock   : in  std_logic_vector(PORTS - 1 downto 0);
-    arcache  : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    arprot   : in  std_logic_vector(3 * PORTS - 1 downto 0);
-    arqos    : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    arregion : in  std_logic_vector(4 * PORTS - 1 downto 0);
-    arvalid  : in  std_logic_vector(PORTS - 1 downto 0);
-    arready  : out std_logic_vector(PORTS - 1 downto 0);
+    arid     : in    std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
+    araddr   : in    std_logic_vector(32 * PORTS - 1 downto 0);
+    arlen    : in    std_logic_vector(8 * PORTS - 1 downto 0);
+    arsize   : in    std_logic_vector(3 * PORTS - 1 downto 0);
+    arburst  : in    std_logic_vector(2 * PORTS - 1 downto 0);
+    arlock   : in    std_logic_vector(PORTS - 1 downto 0);
+    arcache  : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    arprot   : in    std_logic_vector(3 * PORTS - 1 downto 0);
+    arqos    : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    arregion : in    std_logic_vector(4 * PORTS - 1 downto 0);
+    arvalid  : in    std_logic_vector(PORTS - 1 downto 0);
+    arready  : out   std_logic_vector(PORTS - 1 downto 0);
 
     -- AXI4 read data channel (R).
-    rid      : out std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
-    rdata    : out std_logic_vector(32 * PORTS - 1 downto 0);
-    rresp    : out std_logic_vector(2 * PORTS - 1 downto 0);
-    rlast    : out std_logic_vector(PORTS - 1 downto 0);
-    rvalid   : out std_logic_vector(PORTS - 1 downto 0);
-    rready   : in  std_logic_vector(PORTS - 1 downto 0)
+    rid    : out   std_logic_vector(ID_WIDTH * PORTS - 1 downto 0);
+    rdata  : out   std_logic_vector(32 * PORTS - 1 downto 0);
+    rresp  : out   std_logic_vector(2 * PORTS - 1 downto 0);
+    rlast  : out   std_logic_vector(PORTS - 1 downto 0);
+    rvalid : out   std_logic_vector(PORTS - 1 downto 0);
+    rready : in    std_logic_vector(PORTS - 1 downto 0)
   );
 end entity;
 
+-- Collect pending writes from every port before updating shared storage.
+
 architecture rtl of peripheral_mpram_axi4 is
-  subtype word_t is unsigned(31 downto 0);
-  type ram_t is array (0 to DEPTH_WORDS - 1) of word_t;
+
+  -- Memory extent in bytes for address validation.
   constant WINDOW_SIZE : positive := DEPTH_WORDS * 4;
 
+  -- Response encodings for success, target failure and decode failure.
   constant RESP_OKAY   : integer := 0;
   constant RESP_SLVERR : integer := 2;
   constant RESP_DECERR : integer := 3;
+
+  -- Bus protocol encodings.
+  constant AXI_FIXED : integer := 0;
+  constant AXI_INCR  : integer := 1;
+  constant AXI_WRAP  : integer := 2;
+
+  -- Represent one 32-bit memory word.
+
+  subtype word_t is unsigned(31 downto 0);
+
+  -- Index the memory by word offset within the configured window.
+
+  type ram_t is array (0 to DEPTH_WORDS - 1) of word_t;
+
+  -- Keep the staged write and protocol state for one interface.
 
   type state_t is record
     -- One staged write. A bus adapter commits it only when the transfer completes.
@@ -98,15 +120,15 @@ architecture rtl of peripheral_mpram_axi4 is
     aw_bad     : integer;
 
     -- Buffered AXI4 write-data beat and byte strobes.
-    w_pending  : integer;
-    w_value    : word_t;
-    w_mask     : integer;
-    w_last     : integer;
+    w_pending : integer;
+    w_value   : word_t;
+    w_mask    : integer;
+    w_last    : integer;
 
     -- Buffered AXI4 write response.
-    b_pending  : integer;
-    b_ident    : integer;
-    b_error    : integer;
+    b_pending : integer;
+    b_ident   : integer;
+    b_error   : integer;
 
     -- AXI4 read burst address, beat counters, and ID.
     ar_active  : integer;
@@ -119,172 +141,334 @@ architecture rtl of peripheral_mpram_axi4 is
     ar_bad     : integer;
 
     -- Buffered AXI4 read response beat.
-    r_pending  : integer;
-    r_value    : word_t;
-    r_ident    : integer;
-    r_error    : integer;
-    r_last     : integer;
+    r_pending : integer;
+    r_value   : word_t;
+    r_ident   : integer;
+    r_error   : integer;
+    r_last    : integer;
   end record;
 
+  -- Pair the returned word with its access status.
+
   type result_t is record
+    -- Read value and error indication for the decoded access.
     data : word_t;
     err  : integer;
   end record;
 
+  -- Carry the destination word, enabled lanes and data for a pending write.
+
+  type write_t is record
+    -- Destination word, selected bytes and write payload.
+    index : integer;
+    mask  : integer;
+    data  : word_t;
+  end record;
+
+  -- Keep write requests in port order for collision resolution.
+
+  type write_array_t is array (0 to PORTS - 1) of write_t;
+
   -- Initialize storage once. Bus reset clears transactions and preserves RAM.
   signal ram : ram_t := (others => (others => '0'));
 
-  -- Bus protocol encodings.
-  constant AXI_FIXED      : integer := 0;
-  constant AXI_INCR       : integer := 1;
-  constant AXI_WRAP       : integer := 2;
+  -- Each port contributes one candidate write to the shared memory update.
+  signal requests : write_array_t;
 
-  function word(n : integer) return word_t is
+  -- Convert an integer into a 32-bit unsigned word.
+
+  function word (
+    -- Nonnegative value to encode as an unsigned word.
+    n : integer
+  ) return word_t is
   begin
+
     return to_unsigned(n, 32);
+
   end function;
 
-  function shl(v : word_t; n : integer) return word_t is
+  -- Shift a word left and fill the vacated low bits with zeros.
+
+  function shl (
+    -- Input word and left shift count in bits.
+    v : word_t;
+    n : integer
+  ) return word_t is
   begin
+
     return shift_left(v, n);
+
   end function;
 
-  function pow2(n : integer) return integer is
+  -- Compute a power of two for address and mask arithmetic.
+
+  function pow2 (
+    -- Exponent used as the left shift count.
+    n : integer
+  ) return integer is
   begin
+
     return to_integer(shift_left(to_unsigned(1, 32), n));
+
   end function;
 
-  function field(v : word_t; lo, width : integer) return integer is
+  -- Extract an unsigned bit field from a word.
+
+  function field (
+    -- Source word, starting bit and field width.
+    v : word_t;
+    lo : integer;
+    width : integer
+  ) return integer is
   begin
+
     return to_integer(shift_right(v, lo) and to_unsigned(pow2(width) - 1, 32));
+
   end function;
 
-  function bitval(n, k : integer) return integer is
+  -- Return the selected bit as zero or one.
+
+  function bitval (
+    -- Integer operand and zero-based bit index.
+    n : integer;
+    k : integer
+  ) return integer is
   begin
+
     return to_integer(shift_right(to_unsigned(n, 32), k) and to_unsigned(1, 32));
+
   end function;
 
-  function has(n, k : integer) return boolean is
+  -- Test whether the selected bit is set.
+
+  function has (
+    -- Integer operand and bit position to test.
+    n : integer;
+    k : integer
+  ) return boolean is
   begin
+
     return bitval(n, k) = 1;
+
   end function;
 
-  function byte_mask(m : integer) return word_t is
+  -- Expand each enabled lane to eight set bits.
+
+  function byte_mask (
+    -- Each low-order bit enables one byte.
+    m : integer
+  ) return word_t is
+
+    -- Accumulate the expanded bit mask for the selected byte lanes.
     variable v : word_t;
+
   begin
+
     v := word(0);
+
     for k in 0 to 4 - 1 loop
+
       if has(m, k) then
         v := (v or shl(word(255), (8 * k)));
       end if;
+
     end loop;
+
     return v;
+
   end function;
 
-  function iand(a, b : integer) return integer is
+  -- Compute a bitwise intersection of two integer masks.
+
+  function iand (
+    -- Integer operands interpreted as unsigned bit vectors.
+    a : integer;
+    b : integer
+  ) return integer is
   begin
+
     return to_integer(to_unsigned(a, 32) and to_unsigned(b, 32));
+
   end function;
 
-  function lanes(addr : word_t; size : integer) return integer is
+  -- Derive enabled byte lanes and reject invalid alignment or size.
+
+  function lanes (
+    -- Byte address and encoded transfer size.
+    addr : word_t;
+    size : integer
+  ) return integer is
+
+    -- Byte offset within a word and transfer length in bytes.
     variable lo : integer;
     variable n  : integer;
+
   begin
+
     if ((size < 0) or (size > 2)) then
       return 0;
     end if;
+
     lo := field(addr, 0, 2);
     n  := pow2(size);
+
     if (iand(lo, (n - 1)) /= 0) then
       return 0;
     end if;
+
     return ((pow2(n) - 1) * pow2(lo));
+
   end function;
 
-  function burst_ok(
+  -- Validate the supported burst modes and transfer geometry.
+
+  function burst_ok (
+    -- Burst geometry and lock attributes to validate.
     addr : word_t;
     count : integer;
     size : integer;
     burst : integer;
     lock_bit : integer
   ) return boolean is
+
+    -- Address increment in bytes for one beat.
     variable step : integer;
     variable low  : integer;
+
   begin
+
     if ((lanes(addr, size) = 0) or (lock_bit /= 0) or (burst > 2)) then
       return false;
     end if;
+
     step := pow2(size);
     low  := field(addr, 0, 12);
+
     if (burst = AXI_FIXED) then
       return ((count <= 16) and ((low + step) <= 4096));
     end if;
+
     if (burst = AXI_INCR) then
       return ((low + (count * step)) <= 4096);
     end if;
+
     return ((count = 2) or (count = 4) or (count = 8) or (count = 16));
+
   end function;
 
-  function burst_next(addr : word_t; count : integer; size : integer; burst : integer) return word_t is
+  -- Advance the AXI beat address according to the burst mode.
+
+  function burst_next (
+    -- Current address, beat count, size and addressing mode.
+    addr : word_t;
+    count : integer;
+    size : integer;
+    burst : integer
+  ) return word_t is
+
+    -- Address increment in bytes for one beat.
     variable step : integer;
     variable span : integer;
+
   begin
+
     if ((burst = AXI_FIXED) or (size > 2)) then
       return addr;
     end if;
+
     step := pow2(size);
     span := (count * step);
+
     if ((burst = AXI_WRAP) and (span > 0)) then
       if (iand(field(addr, 0, 12), (span - 1)) = (span - step)) then
         return (addr - word((span - step)));
       end if;
     end if;
+
     return (addr + word(step));
+
   end function;
 
-  function bit_in(v : std_logic) return integer is
+  -- Map a driven logic one to one and other levels to zero.
+
+  function bit_in (
+    -- Bus logic level to interpret as an integer.
+    v : std_logic
+  ) return integer is
   begin
+
     if v = '1' then
       return 1;
     end if;
+
     return 0;
+
   end function;
 
-  function bit_out(v : integer) return std_logic is
+  -- Drive a logic one for any nonzero value.
+
+  function bit_out (
+    -- Integer value to drive on a single bus line.
+    v : integer
+  ) return std_logic is
   begin
+
     if v /= 0 then
       return '1';
     end if;
+
     return '0';
+
   end function;
 
   -- Decode byte addresses inside the exact memory window, even for a non-power-of-two depth.
   -- The base-address check prevents address-space wrap in the decoded window.
-  function decode(addr : word_t) return integer is
+
+  function decode (
+    -- Byte address to locate in the target window.
+    addr : word_t
+  ) return integer is
+
+    -- Byte offset from the configured base address.
     variable delta : word_t;
+
   begin
+
     delta := addr - BASE_ADDR;
+
     if delta >= word(WINDOW_SIZE) then
       return -1;
     end if;
+
     return to_integer(delta) / 4;
+
   end function;
 
   -- Service one read or stage one byte-enabled write for the calling port.
   -- The bus adapter separately checks protocol-specific alignment and strobes.
-  procedure access_ram(
+
+  procedure access_ram (
+    -- Store pending write information in the caller's transaction state.
     variable s : inout state_t;
+    -- Read the current memory image before committing any staged write.
     signal contents : in ram_t;
+    -- Byte address, write control, payload and byte mask.
     addr : in word_t;
-    wr : in integer;
+    wr   : in integer;
     data : in word_t;
     mask : in integer;
+    -- Return the memory data and access status to the bus adapter.
     variable result : out result_t
   ) is
+
+    -- Word index returned by the address decoder.
     variable index : integer;
+
   begin
+
     result := (data => word(0), err => RESP_OKAY);
-    index := decode(addr);
+    index  := decode(addr);
+
     if index < 0 then
       result.err := RESP_DECERR;
     elsif wr = 0 then
@@ -294,53 +478,54 @@ architecture rtl of peripheral_mpram_axi4 is
       s.write_mask  := mask;
       s.write_data  := data;
     end if;
+
   end procedure;
 
+  -- Construct the idle transaction state used at reset.
+
   function reset_state return state_t is
+
+    -- Assemble the initial values of the interface state fields.
     variable s : state_t;
+
   begin
+
     s.write_index := 0;
     s.write_mask  := 0;
     s.write_data  := word(0);
-    s.aw_active := 0;
-    s.aw_address := word(0);
-    s.aw_count := 0;
-    s.aw_left := 0;
-    s.aw_size := 0;
-    s.aw_burst := 0;
-    s.aw_ident := 0;
-    s.aw_error := 0;
-    s.aw_bad := 0;
-    s.w_pending := 0;
-    s.w_value := word(0);
-    s.w_mask := 0;
-    s.w_last := 0;
-    s.b_pending := 0;
-    s.b_ident := 0;
-    s.b_error := 0;
-    s.ar_active := 0;
-    s.ar_address := word(0);
-    s.ar_count := 0;
-    s.ar_left := 0;
-    s.ar_size := 0;
-    s.ar_burst := 0;
-    s.ar_ident := 0;
-    s.ar_bad := 0;
-    s.r_pending := 0;
-    s.r_value := word(0);
-    s.r_ident := 0;
-    s.r_error := 0;
-    s.r_last := 0;
+    s.aw_active   := 0;
+    s.aw_address  := word(0);
+    s.aw_count    := 0;
+    s.aw_left     := 0;
+    s.aw_size     := 0;
+    s.aw_burst    := 0;
+    s.aw_ident    := 0;
+    s.aw_error    := 0;
+    s.aw_bad      := 0;
+    s.w_pending   := 0;
+    s.w_value     := word(0);
+    s.w_mask      := 0;
+    s.w_last      := 0;
+    s.b_pending   := 0;
+    s.b_ident     := 0;
+    s.b_error     := 0;
+    s.ar_active   := 0;
+    s.ar_address  := word(0);
+    s.ar_count    := 0;
+    s.ar_left     := 0;
+    s.ar_size     := 0;
+    s.ar_burst    := 0;
+    s.ar_ident    := 0;
+    s.ar_bad      := 0;
+    s.r_pending   := 0;
+    s.r_value     := word(0);
+    s.r_ident     := 0;
+    s.r_error     := 0;
+    s.r_last      := 0;
     return s;
+
   end function;
 
-  type write_t is record
-    index : integer;
-    mask  : integer;
-    data  : word_t;
-  end record;
-  type write_array_t is array (0 to PORTS - 1) of write_t;
-  signal requests : write_array_t;
 begin
 
   -- Validate the complete RAM window.
@@ -353,29 +538,43 @@ begin
 
   -- Commit writes together. On a byte collision, the lowest port index wins.
   -- Writes to different bytes of a word are merged, including across ports.
-  memory_write : process(aclk)
+  p_memory_write : process (aclk)
   begin
+
     if rising_edge(aclk) and aresetn = '1' then
+
       for p in PORTS - 1 downto 0 loop
+
         for lane in 0 to 3 loop
+
           if has(requests(p).mask, lane) then
             ram(requests(p).index)(8 * lane + 7 downto 8 * lane) <=
-              requests(p).data(8 * lane + 7 downto 8 * lane);
+                                                                    requests(p).data(8 * lane + 7 downto 8 * lane);
           end if;
+
         end loop;
+
       end loop;
+
     end if;
-  end process;
+
+  end process p_memory_write;
 
   -- Each port has independent bus protocol state and at most one write request.
-  bus_port : for port_id in 0 to PORTS - 1 generate
-    signal q, next_state : state_t := reset_state;
+
+  gen_bus_port : for port_id in 0 to PORTS - 1 generate
+    -- Current and next transaction state for this interface.
+    signal q          : state_t := reset_state;
+    signal next_state : state_t := reset_state;
+
   begin
     requests(port_id) <= (index => next_state.write_index,
-                          mask => next_state.write_mask, data => next_state.write_data);
+                           mask => next_state.write_mask, data => next_state.write_data);
 
     -- Drive bus outputs and compute the next state from the current clock cycle.
-    next_logic : process(all)
+    p_next_state : process (all)
+
+      -- Compute the next transaction state and the outgoing bus values.
       variable s          : state_t;
       variable res        : result_t;
       variable expected   : integer;
@@ -420,55 +619,57 @@ begin
       variable p_rlast    : integer;
       variable p_rvalid   : integer;
       variable p_rready   : integer;
+
     begin
-      p_aresetn  := bit_in(aresetn);
-      p_awid     := to_integer(unsigned(awid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id)));
-      p_awaddr   := unsigned(awaddr(32 * (port_id + 1) - 1 downto 32 * port_id));
-      p_awlen    := to_integer(unsigned(awlen(8 * (port_id + 1) - 1 downto 8 * port_id)));
-      p_awsize   := to_integer(unsigned(awsize(3 * (port_id + 1) - 1 downto 3 * port_id)));
-      p_awburst  := to_integer(unsigned(awburst(2 * (port_id + 1) - 1 downto 2 * port_id)));
-      p_awlock   := bit_in(awlock(port_id));
-      p_awcache  := to_integer(unsigned(awcache(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_awprot   := to_integer(unsigned(awprot(3 * (port_id + 1) - 1 downto 3 * port_id)));
-      p_awqos    := to_integer(unsigned(awqos(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_awregion := to_integer(unsigned(awregion(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_awvalid  := bit_in(awvalid(port_id));
-      p_awready  := 0;
-      p_wdata    := unsigned(wdata(32 * (port_id + 1) - 1 downto 32 * port_id));
-      p_wstrb    := to_integer(unsigned(wstrb(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_wlast    := bit_in(wlast(port_id));
-      p_wvalid   := bit_in(wvalid(port_id));
-      p_wready   := 0;
-      p_bid      := 0;
-      p_bresp    := 0;
-      p_bvalid   := 0;
-      p_bready   := bit_in(bready(port_id));
-      p_arid     := to_integer(unsigned(arid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id)));
-      p_araddr   := unsigned(araddr(32 * (port_id + 1) - 1 downto 32 * port_id));
-      p_arlen    := to_integer(unsigned(arlen(8 * (port_id + 1) - 1 downto 8 * port_id)));
-      p_arsize   := to_integer(unsigned(arsize(3 * (port_id + 1) - 1 downto 3 * port_id)));
-      p_arburst  := to_integer(unsigned(arburst(2 * (port_id + 1) - 1 downto 2 * port_id)));
-      p_arlock   := bit_in(arlock(port_id));
-      p_arcache  := to_integer(unsigned(arcache(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_arprot   := to_integer(unsigned(arprot(3 * (port_id + 1) - 1 downto 3 * port_id)));
-      p_arqos    := to_integer(unsigned(arqos(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_arregion := to_integer(unsigned(arregion(4 * (port_id + 1) - 1 downto 4 * port_id)));
-      p_arvalid  := bit_in(arvalid(port_id));
-      p_arready  := 0;
-      p_rid      := 0;
-      p_rdata    := word(0);
-      p_rresp    := 0;
-      p_rlast    := 0;
-      p_rvalid   := 0;
-      p_rready   := bit_in(rready(port_id));
-      s          := q;
+
+      p_aresetn    := bit_in(aresetn);
+      p_awid       := to_integer(unsigned(awid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id)));
+      p_awaddr     := unsigned(awaddr(32 * (port_id + 1) - 1 downto 32 * port_id));
+      p_awlen      := to_integer(unsigned(awlen(8 * (port_id + 1) - 1 downto 8 * port_id)));
+      p_awsize     := to_integer(unsigned(awsize(3 * (port_id + 1) - 1 downto 3 * port_id)));
+      p_awburst    := to_integer(unsigned(awburst(2 * (port_id + 1) - 1 downto 2 * port_id)));
+      p_awlock     := bit_in(awlock(port_id));
+      p_awcache    := to_integer(unsigned(awcache(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_awprot     := to_integer(unsigned(awprot(3 * (port_id + 1) - 1 downto 3 * port_id)));
+      p_awqos      := to_integer(unsigned(awqos(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_awregion   := to_integer(unsigned(awregion(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_awvalid    := bit_in(awvalid(port_id));
+      p_awready    := 0;
+      p_wdata      := unsigned(wdata(32 * (port_id + 1) - 1 downto 32 * port_id));
+      p_wstrb      := to_integer(unsigned(wstrb(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_wlast      := bit_in(wlast(port_id));
+      p_wvalid     := bit_in(wvalid(port_id));
+      p_wready     := 0;
+      p_bid        := 0;
+      p_bresp      := 0;
+      p_bvalid     := 0;
+      p_bready     := bit_in(bready(port_id));
+      p_arid       := to_integer(unsigned(arid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id)));
+      p_araddr     := unsigned(araddr(32 * (port_id + 1) - 1 downto 32 * port_id));
+      p_arlen      := to_integer(unsigned(arlen(8 * (port_id + 1) - 1 downto 8 * port_id)));
+      p_arsize     := to_integer(unsigned(arsize(3 * (port_id + 1) - 1 downto 3 * port_id)));
+      p_arburst    := to_integer(unsigned(arburst(2 * (port_id + 1) - 1 downto 2 * port_id)));
+      p_arlock     := bit_in(arlock(port_id));
+      p_arcache    := to_integer(unsigned(arcache(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_arprot     := to_integer(unsigned(arprot(3 * (port_id + 1) - 1 downto 3 * port_id)));
+      p_arqos      := to_integer(unsigned(arqos(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_arregion   := to_integer(unsigned(arregion(4 * (port_id + 1) - 1 downto 4 * port_id)));
+      p_arvalid    := bit_in(arvalid(port_id));
+      p_arready    := 0;
+      p_rid        := 0;
+      p_rdata      := word(0);
+      p_rresp      := 0;
+      p_rlast      := 0;
+      p_rvalid     := 0;
+      p_rready     := bit_in(rready(port_id));
+      s            := q;
       s.write_mask := 0;
-      res.data   := word(0);
-      res.err    := RESP_OKAY;
+      res.data     := word(0);
+      res.err      := RESP_OKAY;
+
       if (p_aresetn = 0) then
         s := reset_state;
       else
-
         -- Each AXI4 port buffers its address and data channels and gives writes priority.
         -- The model accepts cache, protection, QoS, and region attributes as sideband inputs.
         if ((s.aw_active = 0) and (s.b_pending = 0)) then
@@ -587,28 +788,33 @@ begin
       end if;
 
       -- Publish the updated state and interface outputs.
-      next_state <= s;
-      awready(port_id)    <= bit_out(p_awready);
-      wready(port_id)     <= bit_out(p_wready);
-      bid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id)        <= std_logic_vector(to_unsigned(p_bid, ID_WIDTH));
-      bresp(2 * (port_id + 1) - 1 downto 2 * port_id)      <= std_logic_vector(to_unsigned(p_bresp, 2));
-      bvalid(port_id)     <= bit_out(p_bvalid);
-      arready(port_id)    <= bit_out(p_arready);
-      rid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id)        <= std_logic_vector(to_unsigned(p_rid, ID_WIDTH));
-      rdata(32 * (port_id + 1) - 1 downto 32 * port_id)      <= std_logic_vector(p_rdata);
-      rresp(2 * (port_id + 1) - 1 downto 2 * port_id)      <= std_logic_vector(to_unsigned(p_rresp, 2));
-      rlast(port_id)      <= bit_out(p_rlast);
-      rvalid(port_id)     <= bit_out(p_rvalid);
-    end process;
+      next_state                                                  <= s;
+      awready(port_id)                                            <= bit_out(p_awready);
+      wready(port_id)                                             <= bit_out(p_wready);
+      bid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id) <= std_logic_vector(to_unsigned(p_bid, ID_WIDTH));
+      bresp(2 * (port_id + 1) - 1 downto 2 * port_id)             <= std_logic_vector(to_unsigned(p_bresp, 2));
+      bvalid(port_id)                                             <= bit_out(p_bvalid);
+      arready(port_id)                                            <= bit_out(p_arready);
+      rid(ID_WIDTH * (port_id + 1) - 1 downto ID_WIDTH * port_id) <= std_logic_vector(to_unsigned(p_rid, ID_WIDTH));
+      rdata(32 * (port_id + 1) - 1 downto 32 * port_id)           <= std_logic_vector(p_rdata);
+      rresp(2 * (port_id + 1) - 1 downto 2 * port_id)             <= std_logic_vector(to_unsigned(p_rresp, 2));
+      rlast(port_id)                                              <= bit_out(p_rlast);
+      rvalid(port_id)                                             <= bit_out(p_rvalid);
+
+    end process p_next_state;
 
     -- Commit the next state on the clock edge and apply the interface reset.
-    registers : process(aclk, aresetn)
+    p_state_registers : process (aclk, aresetn)
     begin
+
       if aresetn = '0' then
         q <= reset_state;
       elsif rising_edge(aclk) then
         q <= next_state;
       end if;
-    end process;
-  end generate;
+
+    end process p_state_registers;
+
+  end generate gen_bus_port;
+
 end architecture;

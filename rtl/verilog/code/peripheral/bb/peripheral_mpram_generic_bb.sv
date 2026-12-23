@@ -45,17 +45,25 @@
 //   Olivier Girard <olgirard@gmail.com>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Store one port's data behind the BackBone bus controller.
 module peripheral_mpram_generic_bb #(
   parameter AW       = 7,                                 // Word address width ($clog2(MEM_SIZE/2))
   parameter DW       = peripheral_bb_pkg::BB_DATA_WIDTH,  // Data bus width (16-bit)
   parameter MEM_SIZE = 256                                // Memory size in bytes
 ) (
-  input                                      clk,
-  input                                      puc_rst,
+  // Rising-edge clock.
+  input                                       clk,
+  // Asynchronously clears storage when high.
+  input                                       puc_rst,
+  // Enable writes to the low and high halves independently.
   input  [peripheral_bb_pkg::BB_WE_WIDTH-1:0] we,
+  // Payload to store on a write.
   input  [                            DW-1:0] din,
+  // Word index for the write.
   input  [                            AW-1:0] waddr,
+  // Word index for the read.
   input  [                            AW-1:0] raddr,
+  // Selected memory word.
   output [                            DW-1:0] dout
 );
 
@@ -63,36 +71,42 @@ module peripheral_mpram_generic_bb #(
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Number of addressable sixteen-bit words in the configured byte capacity.
   localparam MEM_WORDS = MEM_SIZE / 2;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Word storage indexed by the requested address.
   reg [DW-1:0] mem[0:MEM_WORDS-1];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  genvar i;
+  // Elaboration index for each word.
+  genvar word_index;
   generate
-    for (i = 0; i < MEM_WORDS; i = i + 1) begin : gen_mem
-      always @(posedge clk or posedge puc_rst) begin
+    // Give each word independent reset and write logic.
+    for (word_index = 0; word_index < MEM_WORDS; word_index = word_index + 1) begin : gen_mem
+      // Reset or write this word when its address is selected.
+      always @(posedge clk or posedge puc_rst) begin : p_memory_write
         if (puc_rst) begin
-          mem[i] <= {DW{1'b0}};
-        end else if (waddr == i[AW-1:0]) begin
+          mem[word_index] <= {DW{1'b0}};
+        end else if (waddr == word_index[AW-1:0]) begin
           if (we[0]) begin
-            mem[i][DW/2-1:0] <= din[DW/2-1:0];
+            mem[word_index][DW/2-1:0] <= din[DW/2-1:0];
           end
           if (we[1]) begin
-            mem[i][DW-1:DW/2] <= din[DW-1:DW/2];
+            mem[word_index][DW-1:DW/2] <= din[DW-1:DW/2];
           end
         end
       end
     end
   endgenerate
 
+  // Read asynchronously and return zero outside the configured memory.
   assign dout = ({1'b0, raddr} < MEM_WORDS[AW:0]) ? mem[raddr] : {DW{1'b0}};
 
 endmodule  // peripheral_mpram_generic_bb

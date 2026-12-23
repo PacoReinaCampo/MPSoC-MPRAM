@@ -38,18 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// APB4 test component. Configure the environment and run the transaction sequence.
 module peripheral_test (
+  // Bus pins shared with the design under test.
   peripheral_design_if vif
 );
+  // Own the agent and scoreboard for this test.
   peripheral_environment environment;
 
-  initial begin
+  // Start stimulus after the interface reset completes.
+  initial begin : p_run_test
     environment = new(vif);
     apply_reset();
     environment.agent.generator.count = 8;
     environment.run();
   end
 
+  // Establish idle bus levels before releasing reset.
   task apply_reset();
     vif.presetn = 1'b0;
     vif.paddr   = '0;

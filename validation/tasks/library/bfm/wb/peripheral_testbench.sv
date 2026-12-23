@@ -42,34 +42,42 @@
 
 import peripheral_wb_pkg::*;
 
+// Connect the Wishbone target to the task-based test environment.
 module peripheral_testbench;
+  // Two-state bus clock starts low.
   bit wb_clk_i;
 
-  always #5 wb_clk_i = ~wb_clk_i;
+  // Generate a ten-time-unit bus clock.
+  always begin : p_bus_clock
+    #5 wb_clk_i = ~wb_clk_i;
+  end
 
-  peripheral_design_if vif (wb_clk_i);
+  // Connect the shared bus interface to the clock source.
+  peripheral_design_if u_bus (wb_clk_i);
 
-  peripheral_design dut (
-    .wb_clk_i(vif.wb_clk_i),
-    .wb_rst_i(vif.wb_rst_i),
-    .wb_adr_i(vif.wb_adr_i),
-    .wb_dat_i(vif.wb_dat_i),
-    .wb_sel_i(vif.wb_sel_i),
-    .wb_we_i (vif.wb_we_i),
-    .wb_cyc_i(vif.wb_cyc_i),
-    .wb_stb_i(vif.wb_stb_i),
-    .wb_cti_i(vif.wb_cti_i),
-    .wb_bte_i(vif.wb_bte_i),
-    .wb_dat_o(vif.wb_dat_o),
-    .wb_ack_o(vif.wb_ack_o),
-    .wb_err_o(vif.wb_err_o),
-    .wb_rty_o(vif.wb_rty_o)
+  // Route Wishbone pins between the test interface and the target.
+  peripheral_design u_dut (
+    .wb_clk_i(u_bus.wb_clk_i),
+    .wb_rst_i(u_bus.wb_rst_i),
+    .wb_adr_i(u_bus.wb_adr_i),
+    .wb_dat_i(u_bus.wb_dat_i),
+    .wb_sel_i(u_bus.wb_sel_i),
+    .wb_we_i (u_bus.wb_we_i),
+    .wb_cyc_i(u_bus.wb_cyc_i),
+    .wb_stb_i(u_bus.wb_stb_i),
+    .wb_cti_i(u_bus.wb_cti_i),
+    .wb_bte_i(u_bus.wb_bte_i),
+    .wb_dat_o(u_bus.wb_dat_o),
+    .wb_ack_o(u_bus.wb_ack_o),
+    .wb_err_o(u_bus.wb_err_o),
+    .wb_rty_o(u_bus.wb_rty_o)
   );
 
-  initial begin
+  // Trace the directed transfers and finish after the checks complete.
+  initial begin : p_run_transfers
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
-    vif.run();
+    u_bus.run();
     $display("Peripheral tasks WB template PASS");
     $finish;
   end

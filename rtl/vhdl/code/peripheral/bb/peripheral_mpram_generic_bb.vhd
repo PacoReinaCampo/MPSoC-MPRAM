@@ -41,61 +41,79 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_bb_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_bb_pkg.all;
+-- Store one port's data behind the BackBone bus controller.
 
 entity peripheral_mpram_generic_bb is
   generic (
-    AW       : integer := 7;              -- Word address width
-    DW       : integer := BB_DATA_WIDTH;  -- Data bus width (16-bit)
-    MEM_SIZE : integer := 256             -- Memory size in bytes
+    AW       : integer := 7;             -- Word address width
+    DW       : integer := BB_DATA_WIDTH; -- Data bus width (16-bit)
+    MEM_SIZE : integer := 256            -- Memory size in bytes
   );
   port (
-    clk     : in  std_logic;
-    puc_rst : in  std_logic;
-    we      : in  std_logic_vector(BB_WE_WIDTH - 1 downto 0);
-    din     : in  std_logic_vector(DW - 1 downto 0);
-    waddr   : in  std_logic_vector(AW - 1 downto 0);
-    raddr   : in  std_logic_vector(AW - 1 downto 0);
-    dout    : out std_logic_vector(DW - 1 downto 0)
+    -- Rising-edge clock.
+    clk : in    std_logic;
+    -- Asynchronously clears storage when high.
+    puc_rst : in    std_logic;
+    -- Enable writes to the low and high halves independently.
+    we : in    std_logic_vector(BB_WE_WIDTH - 1 downto 0);
+    -- Payload to store on a write.
+    din : in    std_logic_vector(DW - 1 downto 0);
+    -- Word index for the write.
+    waddr : in    std_logic_vector(AW - 1 downto 0);
+    -- Word index for the read.
+    raddr : in    std_logic_vector(AW - 1 downto 0);
+    -- Selected memory word.
+    dout : out   std_logic_vector(DW - 1 downto 0)
   );
-end peripheral_mpram_generic_bb;
+end entity peripheral_mpram_generic_bb;
+
+-- Implement the configured memory and its read path.
 
 architecture rtl of peripheral_mpram_generic_bb is
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
+  -- Number of addressable sixteen-bit words in the configured byte capacity.
   constant MEM_WORDS : integer := MEM_SIZE / 2;
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal mem : std_logic_matrix(MEM_WORDS - 1 downto 0)(DW - 1 downto 0) := (others => (others => '0'));
+  -- Word storage indexed by the requested address.
+  signal mem : std_logic_matrix_t(MEM_WORDS - 1 downto 0)(DW - 1 downto 0) := (others => (others => '0'));
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  processing_0 : process (clk, puc_rst)
+  -- Clear storage asynchronously on reset, or write the selected halves on a rising edge.
+  p_memory_write : process (clk, puc_rst)
   begin
+
     if (puc_rst = '1') then
       mem <= (others => (others => '0'));
     elsif (rising_edge(clk)) then
       if (to_integer(unsigned(waddr)) < MEM_WORDS) then
         if (we(0) = '1') then
-          mem(to_integer(unsigned(waddr)))(DW/2 - 1 downto 0) <= din(DW/2 - 1 downto 0);
+          mem(to_integer(unsigned(waddr)))(DW / 2 - 1 downto 0) <= din(DW / 2 - 1 downto 0);
         end if;
         if (we(1) = '1') then
-          mem(to_integer(unsigned(waddr)))(DW - 1 downto DW/2) <= din(DW - 1 downto DW/2);
+          mem(to_integer(unsigned(waddr)))(DW - 1 downto DW / 2) <= din(DW - 1 downto DW / 2);
         end if;
       end if;
     end if;
-  end process;
 
+  end process p_memory_write;
+
+  -- Read asynchronously and return zero outside the configured memory.
   dout <= mem(to_integer(unsigned(raddr)))
           when (to_integer(unsigned(raddr)) < MEM_WORDS) else (others => '0');
-end rtl;
+
+end architecture rtl;

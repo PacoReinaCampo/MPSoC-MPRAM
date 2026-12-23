@@ -42,34 +42,41 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Connect the AHB4 target to the class-based test environment.
 module peripheral_testbench;
+  // Two-state bus clock starts low.
   bit hclk;
 
+  // Keep the clock process unnamed to preserve the XSim random sequence for class stimulus.
   always #5 hclk = ~hclk;
 
-  peripheral_design_if vif (hclk);
+  // Connect the shared bus interface to the clock source.
+  peripheral_design_if u_bus (hclk);
 
-  peripheral_design dut (
-    .hclk     (vif.hclk),
-    .hresetn  (vif.hresetn),
-    .hsel     (vif.hsel),
-    .haddr    (vif.haddr),
-    .htrans   (vif.htrans),
-    .hwrite   (vif.hwrite),
-    .hsize    (vif.hsize),
-    .hburst   (vif.hburst),
-    .hprot    (vif.hprot),
-    .hmastlock(vif.hmastlock),
-    .hwdata   (vif.hwdata),
-    .hready   (vif.hready),
-    .hreadyout(vif.hreadyout),
-    .hresp    (vif.hresp),
-    .hrdata   (vif.hrdata)
+  // Route AHB4 pins between the test interface and the target.
+  peripheral_design u_dut (
+    .hclk     (u_bus.hclk),
+    .hresetn  (u_bus.hresetn),
+    .hsel     (u_bus.hsel),
+    .haddr    (u_bus.haddr),
+    .htrans   (u_bus.htrans),
+    .hwrite   (u_bus.hwrite),
+    .hsize    (u_bus.hsize),
+    .hburst   (u_bus.hburst),
+    .hprot    (u_bus.hprot),
+    .hmastlock(u_bus.hmastlock),
+    .hwdata   (u_bus.hwdata),
+    .hready   (u_bus.hready),
+    .hreadyout(u_bus.hreadyout),
+    .hresp    (u_bus.hresp),
+    .hrdata   (u_bus.hrdata)
   );
 
-  peripheral_test t1 (vif);
+  // Start the class environment on this interface.
+  peripheral_test u_test (u_bus);
 
-  initial begin
+  // Record all signals below the testbench.
+  initial begin : p_dump_waveforms
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
   end

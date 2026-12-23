@@ -39,48 +39,78 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+
 library osvvm;
-use osvvm.CoveragePkg.all;
-use work.peripheral_bb_pkg.all;
-use work.peripheral_osvvm_design_pkg.all;
-use work.peripheral_osvvm_model_pkg.all;
+  use osvvm.CoveragePkg.all;
+  use work.peripheral_bb_pkg.all;
+  use work.peripheral_osvvm_design_pkg.all;
+  use work.peripheral_osvvm_model_pkg.all;
+
+-- Check the BackBone design and reference model with the same stimulus.
 
 entity peripheral_osvvm_testbench is
 end entity peripheral_osvvm_testbench;
 
+-- Drive a common bus clock and compare the two sets of responses.
+
 architecture test of peripheral_osvvm_testbench is
-  signal mclk     : std_logic := '0';
-  signal puc_rst  : std_logic := '1';
+
+  -- Clock, reset and shared stimulus for both BackBone instances.
+  signal mclk     : std_logic                                    := '0';
+  signal puc_rst  : std_logic                                    := '1';
   signal per_addr : std_logic_vector(BB_ADDR_WIDTH - 1 downto 0) := (others => '0');
   signal per_din  : std_logic_vector(BB_DATA_WIDTH - 1 downto 0) := (others => '0');
-  signal per_en   : std_logic := '0';
+  signal per_en   : std_logic                                    := '0';
   signal per_we   : std_logic_vector(BB_WE_WIDTH - 1 downto 0)   := "00";
 
-  signal per_dout_dut, per_dout_ref : std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+  -- Readback values from the design and reference register banks.
+  signal per_dout_dut : std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+  signal per_dout_ref : std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+
 begin
+
   mclk <= not mclk after 5 ns;
 
-  dut : entity work.peripheral_osvvm_design
+  -- Connect the design to the common stimulus and its own response signals.
+  u_dut : entity work.peripheral_osvvm_design
     generic map (BASE_ADDR => BB_BASE_ADDR)
     port map (
-      mclk => mclk, puc_rst => puc_rst, per_addr => per_addr,
-      per_din => per_din, per_en => per_en, per_we => per_we, per_dout => per_dout_dut
+      mclk     => mclk,
+      puc_rst  => puc_rst,
+      per_addr => per_addr,
+      per_din  => per_din,
+      per_en   => per_en,
+      per_we   => per_we,
+      per_dout => per_dout_dut
     );
 
-  model : entity work.peripheral_osvvm_model
+  -- Run the reference target in parallel on the same request signals.
+  u_reference_model : entity work.peripheral_osvvm_model
     generic map (BASE_ADDR => BB_BASE_ADDR)
     port map (
-      mclk => mclk, puc_rst => puc_rst, per_addr => per_addr,
-      per_din => per_din, per_en => per_en, per_we => per_we, per_dout => per_dout_ref
+      mclk     => mclk,
+      puc_rst  => puc_rst,
+      per_addr => per_addr,
+      per_din  => per_din,
+      per_en   => per_en,
+      per_we   => per_we,
+      per_dout => per_dout_ref
     );
 
-  stimulus : process
+  -- Apply directed transactions and record which coverage bins they exercise.
+  p_stimulus : process
+
+    -- Count exercises of each directed coverage bin across the test.
     variable cov : bus_cov_bins_t := init_bus_cov;
+
+    -- Initialize the request lines and release reset before the first transfer.
+
     procedure reset_bus is
     begin
+
       puc_rst  <= '1';
       per_addr <= (others => '0');
       per_din  <= (others => '0');
@@ -90,44 +120,58 @@ begin
       wait until falling_edge(mclk);
       puc_rst  <= '0';
       wait until falling_edge(mclk);
+
     end procedure;
 
-    procedure bb_write(
-      constant addr : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-      constant val  : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
-      constant we   : in std_logic_vector(BB_WE_WIDTH - 1 downto 0)
+    -- Drive one BackBone write through the transfer completion phase.
+
+    procedure bb_write (
+      -- Write address, payload and transfer controls.
+      constant ADDR : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+      constant VAL  : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0);
+      constant WE   : in std_logic_vector(BB_WE_WIDTH - 1 downto 0)
     ) is
     begin
+
       wait until falling_edge(mclk);
-      per_addr <= addr;
-      per_din  <= val;
+      per_addr <= ADDR;
+      per_din  <= VAL;
       per_en   <= '1';
-      per_we   <= we;
+      per_we   <= WE;
       wait for 1 ns;
-      assert per_dout_dut = x"0000" and per_dout_ref = x"0000" report "BB per_dout non-zero during write" severity failure;
+      assert per_dout_dut = x"0000" and per_dout_ref = x"0000"
+        report "BB per_dout non-zero during write" severity failure;
       wait until rising_edge(mclk);
       wait until falling_edge(mclk);
-      per_en <= '0';
-      per_we <= "00";
+      per_en   <= '0';
+      per_we   <= "00";
+
     end procedure;
 
-    procedure bb_read(
-      constant addr    : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
-      constant exp_val : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
+    -- Issue one BackBone read and check the returned data or status.
+
+    procedure bb_read (
+      -- Read address and expected result for this transfer.
+      constant ADDR    : in std_logic_vector(BB_ADDR_WIDTH - 1 downto 0);
+      constant EXP_VAL : in std_logic_vector(BB_DATA_WIDTH - 1 downto 0)
     ) is
     begin
+
       wait until falling_edge(mclk);
-      per_addr <= addr;
+      per_addr <= ADDR;
       per_din  <= (others => '0');
       per_en   <= '1';
       per_we   <= "00";
       wait for 1 ns;
-      assert per_dout_dut = exp_val and per_dout_ref = exp_val report "BB per_dout read mismatch" severity failure;
+      assert per_dout_dut = EXP_VAL and per_dout_ref = EXP_VAL report "BB per_dout read mismatch" severity failure;
       wait until rising_edge(mclk);
       wait until falling_edge(mclk);
-      per_en <= '0';
+      per_en   <= '0';
+
     end procedure;
+
   begin
+
     reset_bus;
     bb_write(std_logic_vector(unsigned(BB_BASE_WORD) + 0), x"1234", "11");
     mark_bus_bin(cov, COV_BIN_FULL_WRITE);
@@ -142,5 +186,7 @@ begin
     report "Peripheral osvvm BB template PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

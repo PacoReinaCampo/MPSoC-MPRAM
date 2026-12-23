@@ -40,9 +40,12 @@
 
 import peripheral_tl_pkg::*;
 
+// Share the TileLink clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic clk
 );
+  // Bus reset, request and response signals.
   logic                       rst_n;
   logic                       a_valid;
   logic                       a_ready;
@@ -57,6 +60,7 @@ interface peripheral_design_if (
 
   logic                       d_valid;
   logic                       d_ready;
+  // Response status and payload.
   logic [                2:0] d_opcode;
   logic [                1:0] d_param;
   logic [  TL_SIZE_WIDTH-1:0] d_size;
@@ -66,6 +70,7 @@ interface peripheral_design_if (
   logic [  TL_DATA_WIDTH-1:0] d_data;
   logic                       d_corrupt;
 
+  // Reset the bus and establish idle request levels.
   task automatic reset_bus;
     rst_n     = 1'b0;
     a_valid   = 1'b0;
@@ -83,18 +88,20 @@ interface peripheral_design_if (
     @(negedge clk);
   endtask
 
-  task automatic send_req(
-    input logic [                2:0] opcode,
-    input logic [TL_SOURCE_WIDTH-1:0] src,
-    input logic [  TL_ADDR_WIDTH-1:0] addr,
-    input logic [  TL_MASK_WIDTH-1:0] mask,
-    input logic [  TL_DATA_WIDTH-1:0] data,
-    input logic [  TL_DATA_WIDTH-1:0] exp_data,
-    input bit                         exp_denied,
-    input int                         d_stall
-  );
-    int cycles;
-    bit done;
+  // Issue a TileLink request and check its response under the requested stall.
+  task automatic send_req(input logic [2:0] opcode,  // TileLink request operation.
+                          input logic [TL_SOURCE_WIDTH-1:0] src,  // Source identifier for the matching response.
+                          // Bus timing reference for the testbench.
+                          input logic [TL_ADDR_WIDTH-1:0] addr,  // Address of the transfer.
+                          input logic [TL_MASK_WIDTH-1:0] mask,  // Enabled byte lanes.
+                          // Bus timing reference for the testbench.
+                          input logic [TL_DATA_WIDTH-1:0] data,  // Transfer payload.
+                          input logic [TL_DATA_WIDTH-1:0] exp_data,  // Expected read payload.
+                          input bit exp_denied,  // Expected denial flag.
+                          input int d_stall);  // Cycles to hold the response before acceptance.
+    // Count cycles while waiting for completion.
+    int         cycles;
+    bit         done;
     logic [2:0] exp_d_op;
 
     exp_d_op = (opcode == TL_A_GET) ? TL_D_ACCESS_ACK_DATA : TL_D_ACCESS_ACK;
@@ -126,8 +133,7 @@ interface peripheral_design_if (
     if (d_stall > 0) begin
       for (cycles = 0; cycles < d_stall; cycles = cycles + 1) begin
         @(posedge clk);
-        if (d_valid !== 1'b1)
-          $fatal(1, "TileLink d_valid dropped during stall at %h", addr);
+        if (d_valid !== 1'b1) $fatal(1, "TileLink d_valid dropped during stall at %h", addr);
       end
       @(negedge clk);
     end
@@ -140,8 +146,16 @@ interface peripheral_design_if (
         done = 1'b1;
         if (d_opcode !== exp_d_op || d_source !== src || d_denied !== exp_denied ||
             (opcode == TL_A_GET && !exp_denied && d_data !== exp_data))
-          $fatal(1, "TileLink Channel D mismatch at %h: op=%0d src=%0d denied=%b data=%h exp=%h",
-                 addr, d_opcode, d_source, d_denied, d_data, exp_data);
+          $fatal(
+            1,
+            "TileLink Channel D mismatch at %h: op=%0d src=%0d denied=%b data=%h exp=%h",
+            addr,
+            d_opcode,
+            d_source,
+            d_denied,
+            d_data,
+            exp_data
+          );
       end
     end
     if (!done) $fatal(1, "TileLink Channel D timeout at %h", addr);
@@ -149,16 +163,18 @@ interface peripheral_design_if (
     d_ready = 1'b0;
   endtask
 
+  // Run the directed TileLink transactions and response checks.
   task automatic run;
+    // Return the target to its reset state before the directed accesses.
     reset_bus();
-    send_req(TL_A_PUT_FULL_DATA,    4'd1, 32'h0000_0004, 4'b1111, 32'h1234_5678, 32'h0,        1'b0, 0);
-    send_req(TL_A_PUT_FULL_DATA,    4'd2, 32'h0000_0008, 4'b1111, 32'h96a5_5a69, 32'h0,        1'b0, 0);
-    send_req(TL_A_GET,              4'd3, 32'h0000_0004, 4'b1111, 32'h0,         32'h1234_5678, 1'b0, 0);
-    send_req(TL_A_GET,              4'd4, 32'h0000_0008, 4'b1111, 32'h0,         32'h96a5_5a69, 1'b0, 2);
+    send_req(TL_A_PUT_FULL_DATA, 4'd1, 32'h0000_0004, 4'b1111, 32'h1234_5678, 32'h0, 1'b0, 0);
+    send_req(TL_A_PUT_FULL_DATA, 4'd2, 32'h0000_0008, 4'b1111, 32'h96a5_5a69, 32'h0, 1'b0, 0);
+    send_req(TL_A_GET, 4'd3, 32'h0000_0004, 4'b1111, 32'h0, 32'h1234_5678, 1'b0, 0);
+    send_req(TL_A_GET, 4'd4, 32'h0000_0008, 4'b1111, 32'h0, 32'h96a5_5a69, 1'b0, 2);
     // Partial data write + readback
-    send_req(TL_A_PUT_PARTIAL_DATA, 4'd5, 32'h0000_0004, 4'b1010, 32'haa00_bb00, 32'h0,        1'b0, 0);
-    send_req(TL_A_GET,              4'd6, 32'h0000_0004, 4'b1111, 32'h0,         32'haa34_bb78, 1'b0, 0);
+    send_req(TL_A_PUT_PARTIAL_DATA, 4'd5, 32'h0000_0004, 4'b1010, 32'haa00_bb00, 32'h0, 1'b0, 0);
+    send_req(TL_A_GET, 4'd6, 32'h0000_0004, 4'b1111, 32'h0, 32'haa34_bb78, 1'b0, 0);
     // Out-of-range denied check
-    send_req(TL_A_GET,              4'd7, 32'h0000_0400, 4'b1111, 32'h0,         32'h0,        1'b1, 0);
+    send_req(TL_A_GET, 4'd7, 32'h0000_0400, 4'b1111, 32'h0, 32'h0, 1'b1, 0);
   endtask
 endinterface

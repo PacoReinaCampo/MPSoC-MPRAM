@@ -38,18 +38,29 @@
 // Author(s):
 //   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Store one port's data behind the TileLink bus controller.
 module peripheral_mpram_generic_tl #(
+  // Number of bits in a word address.
   parameter PLEN = 10,
+  // Number of bits in a data word.
   parameter XLEN = 64
 ) (
+  // Active-low asynchronous reset for the read register.
   input rst,
+  // Rising-edge clock.
   input clk,
 
+  // Qualifies requested memory transfers.
   input                       req_i,
+  // Selects writes when high.
   input                       we_i,
+  // One write enable per byte lane, ordered from least significant to most significant.
   input      [(XLEN+7)/8-1:0] be_i,
+  // Word index for the addressed memory transfer.
   input      [PLEN      -1:0] addr_i,
+  // Payload to store on a write.
   input      [XLEN      -1:0] data_i,
+  // Registered output word.
   output reg [XLEN      -1:0] data_o
 );
 
@@ -57,28 +68,34 @@ module peripheral_mpram_generic_tl #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  genvar i;
+  // Elaboration index for each byte.
+  genvar byte_index;
 
   // Memory Array
+  // Word storage indexed by the requested address.
   logic [XLEN-1:0] memory_array[2**PLEN-1:0];
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // write side
+  // Use one writer per byte lane, with a shorter slice for a partial lane.
   generate
-    for (i = 0; i < (XLEN + 7) / 8; i = i + 1) begin : write
-      if (i * 8 + 8 > XLEN) begin
-        always @(posedge clk) begin
-          if (req_i && we_i && be_i[i]) begin
-            memory_array[addr_i][XLEN-1:i*8] <= data_i[XLEN-1:i*8];
+    // Elaborate one write process for each enabled byte lane.
+    for (byte_index = 0; byte_index < (XLEN + 7) / 8; byte_index = byte_index + 1) begin : gen_write_lanes
+      // Clip the last write slice to the word boundary.
+      if (byte_index * 8 + 8 > XLEN) begin : gen_partial_lane
+        // Write the remaining high bits of the word.
+        always @(posedge clk) begin : p_write_partial
+          if (req_i && we_i && be_i[byte_index]) begin
+            memory_array[addr_i][XLEN-1:byte_index*8] <= data_i[XLEN-1:byte_index*8];
           end
         end
-      end else begin
-        always @(posedge clk) begin
-          if (req_i && we_i && be_i[i]) begin
-            memory_array[addr_i][i*8+:8] <= data_i[i*8+:8];
+      end else begin : gen_complete_lane  // Select a full eight-bit slice for this lane.
+        // Write a complete byte on an enabled rising edge.
+        always @(posedge clk) begin : p_write_byte
+          if (req_i && we_i && be_i[byte_index]) begin
+            memory_array[addr_i][byte_index*8+:8] <= data_i[byte_index*8+:8];
           end
         end
       end
@@ -88,7 +105,8 @@ module peripheral_mpram_generic_tl #(
   // read side
 
   // per Altera's recommendations. Prevents bypass logic
-  always @(posedge clk, negedge rst) begin
+  // Clear the read register on reset and sample the addressed word on each rising edge outside reset.
+  always @(posedge clk, negedge rst) begin : p_memory_read
     if (~rst) begin
       data_o <= '0;
     end else begin

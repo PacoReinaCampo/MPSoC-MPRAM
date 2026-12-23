@@ -38,16 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// APB4 test component. Drive queued requests on the bus interface.
 class peripheral_driver;
+  // Virtual handle for accessing the physical bus signals.
   virtual peripheral_design_if vif;
+  // Queue requests until the driver accepts them.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver, virtual peripheral_design_if vif);
+  // Bind the request queue and bus interface.
+  function new(mailbox#(peripheral_transaction) generator_to_driver,  // Requests queued for the bus driver.
+               virtual peripheral_design_if vif);  // Shared bus pins driven and sampled by the test.
     this.generator_to_driver = generator_to_driver;
-    this.vif = vif;
+    this.vif                 = vif;
   endfunction
 
+  // Fetch and drive each request in arrival order.
   task run();
+    // Transaction currently being processed.
     peripheral_transaction tr;
     forever begin
       generator_to_driver.get(tr);

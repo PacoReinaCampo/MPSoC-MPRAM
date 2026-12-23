@@ -38,16 +38,22 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// AHB4 test component. Generate paired writes and reads for the bus sequencer.
 class peripheral_uvm_sequence extends uvm_sequence #(peripheral_uvm_sequence_item);
   `uvm_object_utils(peripheral_uvm_sequence)
+  // Number of write and read pairs to generate.
   int count = 8;
 
+  // Pass the object name to UVM.
   function new(string name = "peripheral_uvm_sequence");
     super.new(name);
   endfunction
 
+  // Issue the configured transactions through the sequencer.
   task body();
-    peripheral_uvm_sequence_item wr_item, rd_item;
+    // Keep write and readback information in independent sequence items.
+    peripheral_uvm_sequence_item wr_item;
+    peripheral_uvm_sequence_item rd_item;
     for (int i = 0; i < count; i++) begin
       wr_item = peripheral_uvm_sequence_item::type_id::create("wr_item");
       start_item(wr_item);

@@ -38,16 +38,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Wishbone test component. Configure the environment and run the transaction sequence.
 class peripheral_uvm_test extends uvm_test;
   `uvm_component_utils(peripheral_uvm_test)
+  // Virtual handle for accessing the physical bus signals.
   virtual peripheral_design_if vif;
   peripheral_uvm_environment   environment;
   peripheral_uvm_sequence      base_sequence;
 
-  function new(string name = "peripheral_uvm_test", uvm_component parent = null);
+  // Register the instance name and parent with UVM.
+  function new(input string name = "peripheral_uvm_test",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);  // Component that owns this instance.
     super.new(name, parent);
   endfunction
 
+  // Retrieve the bus interface and create the environment.
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
@@ -55,6 +60,7 @@ class peripheral_uvm_test extends uvm_test;
     environment = peripheral_uvm_environment::type_id::create("environment", this);
   endfunction
 
+  // Establish idle bus levels before releasing reset.
   task apply_reset();
     vif.wb_rst_i = 1'b1;
     vif.wb_adr_i = '0;
@@ -70,11 +76,12 @@ class peripheral_uvm_test extends uvm_test;
     @(negedge vif.wb_clk_i);
   endtask
 
+  // Hold the run phase open through reset and stimulus.
   task run_phase(uvm_phase phase);
     phase.raise_objection(this);
     apply_reset();
-    base_sequence = peripheral_uvm_sequence::type_id::create("base_sequence");
-    base_sequence.count = 8;
+    base_sequence                       = peripheral_uvm_sequence::type_id::create("base_sequence");
+    base_sequence.count                 = 8;
     environment.scoreboard.expected_cnt = 2 * base_sequence.count + 1;
     base_sequence.start(environment.agent.sequencer);
     repeat (4) @(posedge vif.wb_clk_i);

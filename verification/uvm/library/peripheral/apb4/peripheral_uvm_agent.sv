@@ -38,16 +38,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// APB4 test component. Group the transaction source, driver and bus monitor.
 class peripheral_uvm_agent extends uvm_agent;
   `uvm_component_utils(peripheral_uvm_agent)
+  // The active agent owns a driver and sequencer alongside its monitor.
   peripheral_uvm_driver    driver;
   peripheral_uvm_sequencer sequencer;
   peripheral_uvm_monitor   monitor;
 
-  function new(string name = "peripheral_uvm_agent", uvm_component parent = null);
+  // Register the instance name and parent with UVM.
+  function new(input string name = "peripheral_uvm_agent",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);  // Component that owns this instance.
     super.new(name, parent);
   endfunction
 
+  // Create the monitor and any enabled stimulus components.
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     if (get_is_active() == UVM_ACTIVE) begin
@@ -57,8 +62,8 @@ class peripheral_uvm_agent extends uvm_agent;
     monitor = peripheral_uvm_monitor::type_id::create("monitor", this);
   endfunction
 
+  // Connect the active driver to the sequencer.
   function void connect_phase(uvm_phase phase);
-    if (get_is_active() == UVM_ACTIVE)
-      driver.seq_item_port.connect(sequencer.seq_item_export);
+    if (get_is_active() == UVM_ACTIVE) driver.seq_item_port.connect(sequencer.seq_item_export);
   endfunction
 endclass

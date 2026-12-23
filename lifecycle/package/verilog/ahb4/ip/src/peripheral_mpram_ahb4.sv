@@ -40,44 +40,53 @@
 
 import peripheral_ahb4_pkg::*;
 
-module peripheral_mpram_ahb4 #(
+module peripheral_mpram_ahb4 #(  // Map AHB4 transactions onto a separate memory port for each core.
   parameter MEM_SIZE          = 256,        // Memory in Bytes
   parameter MEM_DEPTH         = 256,        // Memory depth
+  // Bus byte-address width in bits.
   parameter PLEN              = 64,
+  // Memory data word width in bits.
   parameter XLEN              = 64,
   parameter TECHNOLOGY        = "GENERIC",
   parameter REGISTERED_OUTPUT = "NO",
 
+  // Number of independent memory ports.
   parameter CORES_PER_TILE = 8
 ) (
-  input HRESETn,
-  input HCLK,
+  // Asynchronously releases a stalled response when asserted low.
+  input hreset_n,
+  input hclk,
 
   // AHB Slave Interfaces (receive data from AHB Masters)
   // AHB Masters connect to these ports
-  input      [CORES_PER_TILE-1:0]           HSEL,
-  input      [CORES_PER_TILE-1:0][PLEN-1:0] HADDR,
-  input      [CORES_PER_TILE-1:0][XLEN-1:0] HWDATA,
-  output reg [CORES_PER_TILE-1:0][XLEN-1:0] HRDATA,
-  input      [CORES_PER_TILE-1:0]           HWRITE,
-  input      [CORES_PER_TILE-1:0][     2:0] HSIZE,
-  input      [CORES_PER_TILE-1:0][     2:0] HBURST,
-  input      [CORES_PER_TILE-1:0][     3:0] HPROT,
-  input      [CORES_PER_TILE-1:0][     1:0] HTRANS,
-  input      [CORES_PER_TILE-1:0]           HMASTLOCK,
-  output reg [CORES_PER_TILE-1:0]           HREADYOUT,
-  input      [CORES_PER_TILE-1:0]           HREADY,
-  output     [CORES_PER_TILE-1:0]           HRESP
+  // Select, address and transfer attributes are indexed by core.
+  input      [CORES_PER_TILE-1:0]           hsel,
+  input      [CORES_PER_TILE-1:0][PLEN-1:0] haddr,
+  input      [CORES_PER_TILE-1:0][XLEN-1:0] hwdata,
+  // Read data returned for each selected core.
+  output reg [CORES_PER_TILE-1:0][XLEN-1:0] hrdata,
+  input      [CORES_PER_TILE-1:0]           hwrite,
+  input      [CORES_PER_TILE-1:0][     2:0] hsize,
+  input      [CORES_PER_TILE-1:0][     2:0] hburst,
+  input      [CORES_PER_TILE-1:0][     3:0] hprot,
+  input      [CORES_PER_TILE-1:0][     1:0] htrans,
+  input      [CORES_PER_TILE-1:0]           hmastlock,
+  output reg [CORES_PER_TILE-1:0]           hreadyout,
+  input      [CORES_PER_TILE-1:0]           hready,
+  output     [CORES_PER_TILE-1:0]           hresp
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Number of byte-enable lanes per memory word.
   localparam BE_SIZE = (XLEN + 7) / 8;
 
+  // Convert the configured byte capacity to addressable words.
   localparam MEM_SIZE_DEPTH = 8 * MEM_SIZE / XLEN;
   localparam REAL_MEM_DEPTH = MEM_DEPTH > MEM_SIZE_DEPTH ? MEM_DEPTH : MEM_SIZE_DEPTH;
+  // Word-address width used at the memory port.
   localparam MEM_ABITS = $clog2(REAL_MEM_DEPTH);
   localparam MEM_ABITS_LSB = $clog2(BE_SIZE);
 
@@ -87,11 +96,12 @@ module peripheral_mpram_ahb4 #(
 
   genvar t;
 
-  logic               we                [CORES_PER_TILE];
-  logic [BE_SIZE-1:0] be                [CORES_PER_TILE];
-  logic [PLEN   -1:0] waddr             [CORES_PER_TILE];
-  logic               contention        [CORES_PER_TILE];
-  logic               ready             [CORES_PER_TILE];
+  // Registered per-core write enable for the AHB data phase.
+  logic               we        [CORES_PER_TILE];
+  logic [BE_SIZE-1:0] be        [CORES_PER_TILE];
+  logic [PLEN   -1:0] waddr     [CORES_PER_TILE];
+  logic               contention[CORES_PER_TILE];
+  logic               ready     [CORES_PER_TILE];
 
   logic               mem_contention    [CORES_PER_TILE];
   logic               mem_contention_reg[CORES_PER_TILE];
@@ -139,7 +149,7 @@ module peripheral_mpram_ahb4 #(
     haddr_masked = haddr[6:0] & address_offset;
 
     // create byte-enable
-    gen_be       = full_be[BE_SIZE-1:0] << haddr_masked;
+    gen_be = full_be[BE_SIZE-1:0] << haddr_masked;
   endfunction  // gen_be
 
   //////////////////////////////////////////////////////////////////////////////
@@ -147,33 +157,38 @@ module peripheral_mpram_ahb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   generate
+    // Replicate the bus decoding and storage for each attached core.
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
       // generate internal write signal
       // This causes read/write contention[t], which is handled by memory
-      always @(posedge HCLK) begin
-        if (HREADY[t]) begin
-          we[t] <= HSEL[t] & HWRITE[t] & (HTRANS[t] != HTRANS_BUSY) & (HTRANS[t] != HTRANS_IDLE);
+      // Register the write enable for each accepted AHB address phase.
+      always @(posedge hclk) begin : p_write_enable
+        if (hready[t]) begin
+          we[t] <= hsel[t] & hwrite[t] & (htrans[t] != HTRANS_BUSY) & (htrans[t] != HTRANS_IDLE);
         end else begin
           we[t] <= 1'b0;
         end
       end
 
       // decode Byte-Enables
-      always @(posedge HCLK) begin
-        if (HREADY[t]) begin
-          be[t] <= gen_be(HSIZE[t], HADDR[t]);
+      // Decode and register byte strobes from the transfer size and address.
+      always @(posedge hclk) begin : p_write_strobes
+        if (hready[t]) begin
+          be[t] <= gen_be(hsize[t], haddr[t]);
         end
       end
 
       // store write address
-      always @(posedge HCLK) begin
-        if (HREADY[t]) begin
-          waddr[t] <= HADDR[t];
+      // Capture the address before the write data phase.
+      always @(posedge hclk) begin : p_write_address
+        if (hready[t]) begin
+          waddr[t] <= haddr[t];
         end
       end
 
       // Is there read/write contention[t] on the memory?
-      assign contention[t] = (waddr[t][MEM_ABITS_LSB +: MEM_ABITS] == HADDR[t][MEM_ABITS_LSB +: MEM_ABITS]) & we[t] & HSEL[t] & HREADY[t] & ~HWRITE[t] & (HTRANS[t] != HTRANS_BUSY) & (HTRANS[t] != HTRANS_IDLE);
+      assign contention[t] = (waddr[t][MEM_ABITS_LSB+:MEM_ABITS] == haddr[t][MEM_ABITS_LSB+:MEM_ABITS]) & we[t] &
+        hsel[t] & hready[t] & ~hwrite[t] & (htrans[t] != HTRANS_BUSY) & (htrans[t] != HTRANS_IDLE);
 
       // if all bytes were written contention[t] is/can be handled by memory
       // otherwise stall a cycle (forced by N3S)
@@ -187,56 +202,63 @@ module peripheral_mpram_ahb4 #(
       peripheral_mpram_generic_ahb4 #(
         .ABITS(MEM_ABITS),
         .DBITS(XLEN)
-      ) mpram_generic_ahb4 (
-        .rst_ni(HRESETn),
-        .clk_i (HCLK),
+      ) u_memory (
+        .rst_ni(hreset_n),
+        .clk_i (hclk),
 
         .waddr_i(waddr[t][MEM_ABITS_LSB+:MEM_ABITS]),
-        .din_i  (HWDATA[t]),
+        .din_i  (hwdata[t]),
         .we_i   (we[t]),
         .be_i   (be[t]),
 
-        .raddr_i(HADDR[t][MEM_ABITS_LSB+:MEM_ABITS]),
+        .raddr_i(haddr[t][MEM_ABITS_LSB+:MEM_ABITS]),
         .dout_o (mem_dout[t])
       );
 
       // Write-first bypass logic (integrated from 1r1w wrapper)
-      assign mem_contention[t] = we[t] && (HADDR[t][MEM_ABITS_LSB+:MEM_ABITS] == waddr[t][MEM_ABITS_LSB+:MEM_ABITS]) && (&be[t]);
+      assign mem_contention[t] = we[t] && (haddr[t][MEM_ABITS_LSB+:MEM_ABITS] == waddr[t][MEM_ABITS_LSB+:MEM_ABITS]) &&
+        (&be[t]);
 
-      always @(posedge HCLK) begin
+      // Delay the data and contention flag for write-forwarding.
+      always @(posedge hclk) begin : p_write_bypass
         mem_contention_reg[t] <= mem_contention[t];
-        din_dly[t]            <= HWDATA[t];
+        din_dly[t]            <= hwdata[t];
       end
 
       assign dout[t] = mem_contention_reg[t] ? din_dly[t] : mem_dout[t];
 
       // AHB bus response
-      assign HRESP[t] = HRESP_OKAY;  // always OK
+      assign hresp[t] = HRESP_OKAY;  // always OK
 
-      if (REGISTERED_OUTPUT == "NO") begin
-        always @(posedge HCLK, negedge HRESETn) begin
-          if (!HRESETn) begin
-            HREADYOUT[t] <= 1'b1;
+      // Select registered output or the direct read-data path.
+      if (REGISTERED_OUTPUT == "NO") begin : gen_direct_output
+        // Drive ready from the contention check or asynchronously release stalls during reset.
+        always @(posedge hclk, negedge hreset_n) begin : p_ready_response
+          if (!hreset_n) begin
+            hreadyout[t] <= 1'b1;
           end else begin
-            HREADYOUT[t] <= ready[t];
+            hreadyout[t] <= ready[t];
           end
         end
-        always @* begin
-          HRDATA[t] = dout[t];
+        // Present the selected memory output in the unregistered mode.
+        always @* begin : p_read_output
+          hrdata[t] = dout[t];
         end
-      end else begin
-        always @(posedge HCLK, negedge HRESETn) begin
-          if (!HRESETn) begin
-            HREADYOUT[t] <= 1'b1;
-          end else if (HTRANS[t] == HTRANS_NONSEQ && !HWRITE[t]) begin
-            HREADYOUT[t] <= 1'b0;
+      end else begin : gen_registered_output
+        // Insert a cycle for nonsequential reads in the registered output mode.
+        always @(posedge hclk, negedge hreset_n) begin : p_read_wait
+          if (!hreset_n) begin
+            hreadyout[t] <= 1'b1;
+          end else if (htrans[t] == HTRANS_NONSEQ && !hwrite[t]) begin
+            hreadyout[t] <= 1'b0;
           end else begin
-            HREADYOUT[t] <= 1'b1;
+            hreadyout[t] <= 1'b1;
           end
         end
-        always @(posedge HCLK) begin
-          if (HREADY[t]) begin
-            HRDATA[t] <= dout[t];
+        // Capture read data when the preceding AHB transfer can advance.
+        always @(posedge hclk) begin : p_read_output
+          if (hready[t]) begin
+            hrdata[t] <= dout[t];
           end
         end
       end

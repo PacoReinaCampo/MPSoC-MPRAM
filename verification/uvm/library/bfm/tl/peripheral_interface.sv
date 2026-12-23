@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the TileLink clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic clk
 );
+  // Bus reset, request and response signals.
   logic                       rst_n;
   logic                       a_valid;
   logic                       a_ready;
@@ -54,6 +57,7 @@ interface peripheral_design_if (
   logic                       a_corrupt;
   logic                       d_valid;
   logic                       d_ready;
+  // Response status and payload.
   logic [                2:0] d_opcode;
   logic [                1:0] d_param;
   logic [  TL_SIZE_WIDTH-1:0] d_size;

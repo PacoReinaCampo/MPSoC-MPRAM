@@ -38,45 +38,50 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-package peripheral_wb_pkg;
+package peripheral_wb_pkg;  // Define the Wishbone fields and encodings shared by the bus interfaces.
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Wishbone address, payload and byte select widths.
   localparam WB_ADDR_WIDTH = 32;
   localparam WB_DATA_WIDTH = 32;
-  localparam WB_SEL_WIDTH  = WB_DATA_WIDTH / 8;
+  localparam WB_SEL_WIDTH = WB_DATA_WIDTH / 8;
 
+  // Internal flags distinguish classic transfers from bursts.
   localparam CLASSIC_CYCLE = 1'b0;
-  localparam BURST_CYCLE   = 1'b1;
+  localparam BURST_CYCLE = 1'b1;
 
-  localparam READ  = 1'b0;
+  // Direction flags distinguish reads from writes.
+  localparam READ = 1'b0;
   localparam WRITE = 1'b1;
 
-  localparam [2:0] CTI_CLASSIC      = 3'b000;
-  localparam [2:0] CTI_CONST_BURST  = 3'b001;
-  localparam [2:0] CTI_INC_BURST    = 3'b010;
+  // Cycle type identifiers mark classic, burst and end beats.
+  localparam [2:0] CTI_CLASSIC = 3'b000;
+  localparam [2:0] CTI_CONST_BURST = 3'b001;
+  localparam [2:0] CTI_INC_BURST = 3'b010;
   localparam [2:0] CTI_END_OF_BURST = 3'b111;
 
-  localparam [1:0] BTE_LINEAR  = 2'd0;
-  localparam [1:0] BTE_WRAP_4  = 2'd1;
-  localparam [1:0] BTE_WRAP_8  = 2'd2;
+  // Burst type extensions select linear or bounded wrapping addresses.
+  localparam [1:0] BTE_LINEAR = 2'd0;
+  localparam [1:0] BTE_WRAP_4 = 2'd1;
+  localparam [1:0] BTE_WRAP_8 = 2'd2;
   localparam [1:0] BTE_WRAP_16 = 2'd3;
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
 
-  function get_cycle_type;
-    input [2:0] cti;
+  function get_cycle_type;  // Map the cycle type field to classic or burst access.
+    input [2:0] cti;  // Cycle type field from the current Wishbone beat.
     begin
       get_cycle_type = (cti === CTI_CLASSIC) ? CLASSIC_CYCLE : BURST_CYCLE;
     end
   endfunction
 
-  function wb_is_last;
-    input [2:0] cti;
+  function wb_is_last;  // Check whether the beat ends a transfer.
+    input [2:0] cti;  // Cycle type field from the current Wishbone beat.
     begin
       case (cti)
         CTI_CLASSIC:      wb_is_last = 1'b1;
@@ -88,16 +93,16 @@ package peripheral_wb_pkg;
     end
   endfunction
 
-  function [31:0] wb_next_adr;
-    input [31:0] adr_i;
-    input [ 2:0] cti_i;
-    input [ 1:0] bte_i;
+  function [31:0] wb_next_adr;  // Advance an incrementing burst address and apply the wrap boundary.
+    input [31:0] adr_i;  // Byte address of the current beat.
+    input [2:0] cti_i;  // Cycle type selects whether the address advances.
+    input [1:0] bte_i;  // Select linear crossing or a bounded wrap length.
 
-    input integer dw;
+    input integer dw;  // Data width in bits, used to convert word and byte addresses.
 
-    reg     [31:0] adr;
+    reg [31:0] adr;  // Temporary word-index address before byte scaling.
 
-    integer        shift;
+    integer shift;  // Byte-offset bit count for the selected data width.
 
     begin
       if (dw == 64) begin

@@ -38,18 +38,21 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-package peripheral_ahb4_pkg;
+package peripheral_ahb4_pkg;  // Define the AHB4 fields and encodings shared by the bus interfaces.
 
+  // Width of AHB address and data fields in bits.
   localparam HADDR_SIZE = 64;
   localparam HDATA_SIZE = 64;
 
   // HTRANS
+  // Transfer encodings distinguish idle, stall and active phases.
   localparam HTRANS_IDLE = 2'b00;
   localparam HTRANS_BUSY = 2'b01;
   localparam HTRANS_NONSEQ = 2'b10;
   localparam HTRANS_SEQ = 2'b11;
 
   // HSIZE
+  // Transfer size encodes the number of bytes in the access.
   localparam HSIZE_B8 = 3'b000;
   localparam HSIZE_B16 = 3'b001;
   localparam HSIZE_B32 = 3'b010;
@@ -64,6 +67,7 @@ package peripheral_ahb4_pkg;
   localparam HSIZE_DWORD = HSIZE_B64;
 
   // HBURST
+  // Burst fields distinguish single transfers, increments and wraps.
   localparam HBURST_SINGLE = 3'b000;
   localparam HBURST_INCR = 3'b001;
   localparam HBURST_WRAP4 = 3'b010;
@@ -74,6 +78,7 @@ package peripheral_ahb4_pkg;
   localparam HBURST_INCR16 = 3'b111;
 
   // HPROT
+  // Protection field encodes access type, privilege and memory attributes.
   localparam HPROT_OPCODE = 4'b0000;
   localparam HPROT_DATA = 4'b0001;
   localparam HPROT_USER = 4'b0000;
@@ -84,6 +89,7 @@ package peripheral_ahb4_pkg;
   localparam HPROT_CACHEABLE = 4'b1000;
 
   // HRESP
+  // Response bit distinguishes successful and failed transfers.
   localparam HRESP_OKAY = 1'b0;
   localparam HRESP_ERROR = 1'b1;
 

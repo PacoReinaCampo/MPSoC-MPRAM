@@ -40,7 +40,7 @@
 
 import peripheral_bb_pkg::*;
 
-// 16-bit BackBone Bus slave BFM
+// Model a BackBone slave with four byte-writable control registers.
 module peripheral_bfm_slave_bb #(
   parameter [14:0] BASE_ADDR = BB_BASE_ADDR
 ) (
@@ -57,15 +57,18 @@ module peripheral_bfm_slave_bb #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  wire       reg_sel   = per_en & (per_addr[BB_ADDR_WIDTH-1:2] == BASE_ADDR[14:3]);
-  wire [1:0] reg_idx   = per_addr[1:0];
-  wire [3:0] reg_dec   = (4'b0001 << reg_idx) & {4{reg_sel}};
+  // Decode the base window and the selected register.
+  wire       reg_sel = per_en & (per_addr[BB_ADDR_WIDTH-1:2] == BASE_ADDR[14:3]);
+  wire [1:0] reg_idx = per_addr[1:0];
+  wire [3:0] reg_dec = (4'b0001 << reg_idx) & {4{reg_sel}};
 
-  wire       reg_read  = ~(|per_we);
+  // Derive read and write enables from the two byte strobes.
+  wire       reg_read = ~(|per_we);
   wire [3:0] reg_lo_wr = reg_dec & {4{per_we[0]}};
   wire [3:0] reg_hi_wr = reg_dec & {4{per_we[1]}};
-  wire [3:0] reg_rd    = reg_dec & {4{reg_read}};
+  wire [3:0] reg_rd = reg_dec & {4{reg_read}};
 
+  // Four control words in the selected peripheral window.
   logic [BB_DATA_WIDTH-1:0] cntrl1;
   logic [BB_DATA_WIDTH-1:0] cntrl2;
   logic [BB_DATA_WIDTH-1:0] cntrl3;
@@ -75,27 +78,26 @@ module peripheral_bfm_slave_bb #(
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Reset the control registers or write the selected bytes.
+  always @(posedge mclk or posedge puc_rst) begin : p_control_write
     if (puc_rst) begin
       cntrl1 <= 16'h0000;
       cntrl2 <= 16'h0000;
       cntrl3 <= 16'h0000;
       cntrl4 <= 16'h0000;
     end else begin
-      if (reg_lo_wr[0]) cntrl1[ 7:0] <= per_din[ 7:0];
+      if (reg_lo_wr[0]) cntrl1[7:0] <= per_din[7:0];
       if (reg_hi_wr[0]) cntrl1[15:8] <= per_din[15:8];
-      if (reg_lo_wr[1]) cntrl2[ 7:0] <= per_din[ 7:0];
+      if (reg_lo_wr[1]) cntrl2[7:0] <= per_din[7:0];
       if (reg_hi_wr[1]) cntrl2[15:8] <= per_din[15:8];
-      if (reg_lo_wr[2]) cntrl3[ 7:0] <= per_din[ 7:0];
+      if (reg_lo_wr[2]) cntrl3[7:0] <= per_din[7:0];
       if (reg_hi_wr[2]) cntrl3[15:8] <= per_din[15:8];
-      if (reg_lo_wr[3]) cntrl4[ 7:0] <= per_din[ 7:0];
+      if (reg_lo_wr[3]) cntrl4[7:0] <= per_din[7:0];
       if (reg_hi_wr[3]) cntrl4[15:8] <= per_din[15:8];
     end
   end
 
-  assign per_dout = (cntrl1 & {16{reg_rd[0]}}) |
-                    (cntrl2 & {16{reg_rd[1]}}) |
-                    (cntrl3 & {16{reg_rd[2]}}) |
-                    (cntrl4 & {16{reg_rd[3]}});
+  assign per_dout = (cntrl1 & {16{reg_rd[0]}}) | (cntrl2 & {16{reg_rd[1]}}) | (cntrl3 & {16{reg_rd[2]}}) |
+    (cntrl4 & {16{reg_rd[3]}});
 
 endmodule  // peripheral_bfm_slave_bb

@@ -38,21 +38,32 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Store one port's data behind the AXI4 bus controller.
 module peripheral_mpram_generic_axi4 #(
+  // Number of bits in a word address.
   parameter AXI_ADDR_WIDTH = 10,
+  // Number of bits in a data word.
   parameter AXI_DATA_WIDTH = 32
 ) (
+  // Active-low asynchronous reset for the read register.
   input rst_ni,
+  // Rising-edge clock.
   input clk_i,
 
+  // Qualifies requested memory transfers.
   input req_i,
+  // Selects writes when high.
   input we_i,
 
+  // One write enable per byte lane, ordered from least significant to most significant.
   input [AXI_DATA_WIDTH/8-1:0] be_i,
 
+  // Word index for the addressed memory transfer.
   input [AXI_ADDR_WIDTH-1:0] addr_i,
+  // Payload to store on a write.
   input [AXI_DATA_WIDTH-1:0] data_i,
 
+  // Registered output word.
   output reg [AXI_DATA_WIDTH-1:0] data_o
 );
 
@@ -60,27 +71,33 @@ module peripheral_mpram_generic_axi4 #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
-  genvar i;
+  // Elaboration index for each byte.
+  genvar byte_index;
 
+  // Word storage indexed by the requested address.
   logic [AXI_DATA_WIDTH-1:0] mem_array[2**AXI_ADDR_WIDTH-1:0];  // memory array
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  // write side
+  // Use one writer per byte lane, with a shorter slice for a partial lane.
   generate
-    for (i = 0; i < AXI_DATA_WIDTH / 8; i = i + 1) begin : write
-      if (i * 8 + 8 > AXI_DATA_WIDTH) begin
-        always @(posedge clk_i) begin
-          if (req_i && we_i && be_i[i]) begin
-            mem_array[addr_i][AXI_DATA_WIDTH-1:i*8] <= data_i[AXI_DATA_WIDTH-1:i*8];
+    // Elaborate one write process for each enabled byte lane.
+    for (byte_index = 0; byte_index < AXI_DATA_WIDTH / 8; byte_index = byte_index + 1) begin : gen_write_lanes
+      // Clip the last write slice to the word boundary.
+      if (byte_index * 8 + 8 > AXI_DATA_WIDTH) begin : gen_partial_lane
+        // Write the remaining high bits of the word.
+        always @(posedge clk_i) begin : p_write_partial
+          if (req_i && we_i && be_i[byte_index]) begin
+            mem_array[addr_i][AXI_DATA_WIDTH-1:byte_index*8] <= data_i[AXI_DATA_WIDTH-1:byte_index*8];
           end
         end
-      end else begin
-        always @(posedge clk_i) begin
-          if (req_i && we_i && be_i[i]) begin
-            mem_array[addr_i][i*8+:8] <= data_i[i*8+:8];
+      end else begin : gen_complete_lane  // Select a full eight-bit slice for this lane.
+        // Write a complete byte on an enabled rising edge.
+        always @(posedge clk_i) begin : p_write_byte
+          if (req_i && we_i && be_i[byte_index]) begin
+            mem_array[addr_i][byte_index*8+:8] <= data_i[byte_index*8+:8];
           end
         end
       end
@@ -90,7 +107,8 @@ module peripheral_mpram_generic_axi4 #(
   // read side
 
   // per Altera's recommendations. Prevents bypass logic
-  always @(posedge clk_i or negedge rst_ni) begin
+  // Clear the read register on reset and sample the addressed word on each rising edge outside reset.
+  always @(posedge clk_i or negedge rst_ni) begin : p_memory_read
     if (~rst_ni) begin
       data_o <= '0;
     end else begin

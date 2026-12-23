@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the Wishbone clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic wb_clk_i
 );
+  // Bus reset, request and response signals.
   logic                     wb_rst_i;
   logic [WB_ADDR_WIDTH-1:0] wb_adr_i;
   logic [WB_DATA_WIDTH-1:0] wb_dat_i;
@@ -50,6 +53,7 @@ interface peripheral_design_if (
   logic                     wb_stb_i;
   logic [              2:0] wb_cti_i;
   logic [              1:0] wb_bte_i;
+  // Read data and completion flags.
   logic [WB_DATA_WIDTH-1:0] wb_dat_o;
   logic                     wb_ack_o;
   logic                     wb_err_o;

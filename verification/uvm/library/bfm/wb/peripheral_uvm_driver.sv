@@ -38,21 +38,28 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Wishbone test component. Drive queued requests on the bus interface.
 class peripheral_uvm_driver extends uvm_driver #(peripheral_uvm_sequence_item);
   `uvm_component_utils(peripheral_uvm_driver)
+  // Virtual handle for accessing the physical bus signals.
   virtual peripheral_design_if vif;
 
-  function new(string name = "peripheral_uvm_driver", uvm_component parent = null);
+  // Register the instance name and parent with UVM.
+  function new(input string name = "peripheral_uvm_driver",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);  // Component that owns this instance.
     super.new(name, parent);
   endfunction
 
+  // Retrieve the virtual interface used to drive requests.
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
+  // Fetch and drive each request in arrival order.
   task run_phase(uvm_phase phase);
+    // Transaction currently being processed.
     peripheral_uvm_sequence_item tr;
     forever begin
       seq_item_port.get_next_item(tr);

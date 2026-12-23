@@ -38,18 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// AHB4 test component. Configure the environment and run the transaction sequence.
 module peripheral_test (
+  // Bus pins shared with the design under test.
   peripheral_design_if vif
 );
+  // Own the agent and scoreboard for this test.
   peripheral_environment environment;
 
-  initial begin
+  // Start stimulus after the interface reset completes.
+  initial begin : p_run_test
     environment = new(vif);
     apply_reset();
     environment.agent.generator.count = 8;
     environment.run();
   end
 
+  // Establish idle bus levels before releasing reset.
   task apply_reset();
     vif.hresetn   = 1'b0;
     vif.hsel      = 1'b0;
@@ -63,7 +68,7 @@ module peripheral_test (
     vif.hwdata    = 32'h0;
     vif.hready    = 1'b1;
     repeat (3) @(negedge vif.hclk);
-    vif.hresetn   = 1'b1;
+    vif.hresetn = 1'b1;
     @(negedge vif.hclk);
   endtask
 endmodule

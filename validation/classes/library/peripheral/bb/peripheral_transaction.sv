@@ -38,14 +38,16 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// BackBone test component. Describe a bus request and its sampled response.
 class peripheral_transaction;
-  rand bit [13:0] addr;
-  rand bit [15:0] wdata;
-  rand bit [1:0] strb;
-  bit                 is_write;
+  rand bit [13:0] addr;  // Address constrained by the test.
+  rand bit [15:0] wdata;  // Data to drive on a write.
+  rand bit [ 1:0] strb;  // Byte lanes enabled by the request.
+  // Direction and response fields for this transfer.
+  bit             is_write;
   bit      [15:0] rdata;
-  bit                 err;
+  bit             err;
 
-  constraint addr_c { addr inside {[BB_BASE_WORD : BB_BASE_WORD + 14'd3]}; }
-  constraint strb_c { strb != '0; }
+  constraint addr_c {addr inside {[BB_BASE_WORD : BB_BASE_WORD + 14'd3]};}
+  constraint strb_c {strb != '0;}
 endclass

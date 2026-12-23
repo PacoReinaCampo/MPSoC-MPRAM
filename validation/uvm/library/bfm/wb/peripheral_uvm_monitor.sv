@@ -38,28 +38,36 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Wishbone test component. Collect responses and pass observed transactions to the scoreboard.
 class peripheral_uvm_monitor extends uvm_monitor;
   `uvm_component_utils(peripheral_uvm_monitor)
+  // Virtual handle for accessing the physical bus signals.
   virtual peripheral_design_if vif;
+  // Publish observed transactions to analysis subscribers.
   uvm_analysis_port #(peripheral_uvm_sequence_item) item_collect_port;
 
-  function new(string name = "monitor", uvm_component parent = null);
+  // Register the instance name and parent with UVM.
+  function new(input string name = "monitor",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);  // Component that owns this instance.
     super.new(name, parent);
     item_collect_port = new("item_collect_port", this);
   endfunction
 
+  // Retrieve the virtual interface used to sample responses.
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(virtual peripheral_design_if)::get(this, "", "vif", vif))
       `uvm_fatal(get_type_name(), "Virtual interface not set")
   endfunction
 
+  // Sample bus activity and publish completed transactions.
   task run_phase(uvm_phase phase);
+    // Snapshot of a completed bus transaction.
     peripheral_uvm_sequence_item obs;
     forever begin
       @(posedge vif.wb_clk_i);
       if (!vif.wb_rst_i && vif.wb_cyc_i && vif.wb_stb_i && (vif.wb_ack_o || vif.wb_err_o)) begin
-        obs = peripheral_uvm_sequence_item::type_id::create("obs");
+        obs          = peripheral_uvm_sequence_item::type_id::create("obs");
         obs.addr     = vif.wb_adr_i;
         obs.is_write = vif.wb_we_i;
         obs.strb     = vif.wb_sel_i;

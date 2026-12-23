@@ -40,12 +40,13 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
 
-package peripheral_axi4_pkg is
+package peripheral_axi4_pkg is -- Define the AXI4 fields and encodings shared by the bus interfaces.
 
+  -- Default widths of the AXI bus fields used by these fixtures.
   constant AXI_ID_WIDTH   : integer := 10;
   constant AXI_ADDR_WIDTH : integer := 64;
   constant AXI_DATA_WIDTH : integer := 64;

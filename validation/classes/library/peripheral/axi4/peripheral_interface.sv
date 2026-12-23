@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the AXI4 clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic aclk
 );
+  // Bus reset, request and response signals.
   logic        aresetn;
   logic [ 3:0] awid;
   logic [31:0] awaddr;
@@ -54,15 +57,18 @@ interface peripheral_design_if (
   logic [ 3:0] awregion;
   logic        awvalid;
   logic        awready;
+  // Write payload, byte enables and beat handshake.
   logic [31:0] wdata;
   logic [ 3:0] wstrb;
   logic        wlast;
   logic        wvalid;
   logic        wready;
+  // Write response and transaction identifier.
   logic [ 3:0] bid;
   logic [ 1:0] bresp;
   logic        bvalid;
   logic        bready;
+  // Read request, size and burst attributes.
   logic [ 3:0] arid;
   logic [31:0] araddr;
   logic [ 7:0] arlen;
@@ -75,6 +81,7 @@ interface peripheral_design_if (
   logic [ 3:0] arregion;
   logic        arvalid;
   logic        arready;
+  // Read data, status and beat handshake.
   logic [ 3:0] rid;
   logic [31:0] rdata;
   logic [ 1:0] rresp;

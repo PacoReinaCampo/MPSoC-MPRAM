@@ -39,54 +39,94 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use std.env.all;
-use work.peripheral_wb_pkg.all;
-use work.peripheral_types_design_pkg.all;
-use work.peripheral_types_model_pkg.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use std.env.all;
+  use work.peripheral_wb_pkg.all;
+  use work.peripheral_types_design_pkg.all;
+  use work.peripheral_types_model_pkg.all;
+
+-- Check the Wishbone design and reference model with the same stimulus.
 
 entity peripheral_types_testbench is
 end entity peripheral_types_testbench;
 
+-- Drive a common bus clock and compare the two sets of responses.
+
 architecture test of peripheral_types_testbench is
-  signal wb_clk_i : std_logic := '0';
-  signal wb_rst_i : std_logic := '1';
+
+  -- Clock, reset and shared stimulus for both Wishbone instances.
+  signal wb_clk_i : std_logic                                    := '0';
+  signal wb_rst_i : std_logic                                    := '1';
   signal wb_adr_i : std_logic_vector(WB_ADDR_WIDTH - 1 downto 0) := (others => '0');
   signal wb_dat_i : std_logic_vector(WB_DATA_WIDTH - 1 downto 0) := (others => '0');
   signal wb_sel_i : std_logic_vector(WB_SEL_WIDTH - 1 downto 0)  := (others => '0');
-  signal wb_we_i  : std_logic := '0';
-  signal wb_cyc_i : std_logic := '0';
-  signal wb_stb_i : std_logic := '0';
-  signal wb_cti_i : std_logic_vector(2 downto 0) := CTI_CLASSIC;
-  signal wb_bte_i : std_logic_vector(1 downto 0) := BTE_LINEAR;
+  signal wb_we_i  : std_logic                                    := '0';
+  signal wb_cyc_i : std_logic                                    := '0';
+  signal wb_stb_i : std_logic                                    := '0';
+  signal wb_cti_i : std_logic_vector(2 downto 0)                 := CTI_CLASSIC;
+  signal wb_bte_i : std_logic_vector(1 downto 0)                 := BTE_LINEAR;
 
-  signal wb_dat_o_dut, wb_dat_o_ref : std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-  signal wb_ack_o_dut, wb_ack_o_ref : std_logic;
-  signal wb_err_o_dut, wb_err_o_ref : std_logic;
-  signal wb_rty_o_dut, wb_rty_o_ref : std_logic;
+  -- Returned data and cycle termination status from both targets.
+  signal wb_dat_o_dut : std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+  signal wb_dat_o_ref : std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+  signal wb_ack_o_dut : std_logic;
+  signal wb_ack_o_ref : std_logic;
+  signal wb_err_o_dut : std_logic;
+  signal wb_err_o_ref : std_logic;
+  signal wb_rty_o_dut : std_logic;
+  signal wb_rty_o_ref : std_logic;
+
 begin
+
   wb_clk_i <= not wb_clk_i after 5 ns;
 
-  dut : entity work.peripheral_types_design
+  -- Connect the design to the common stimulus and its own response signals.
+  u_dut : entity work.peripheral_types_design
     port map (
-      wb_clk_i => wb_clk_i, wb_rst_i => wb_rst_i, wb_adr_i => wb_adr_i,
-      wb_dat_i => wb_dat_i, wb_sel_i => wb_sel_i, wb_we_i => wb_we_i,
-      wb_cyc_i => wb_cyc_i, wb_stb_i => wb_stb_i, wb_cti_i => wb_cti_i, wb_bte_i => wb_bte_i,
-      wb_dat_o => wb_dat_o_dut, wb_ack_o => wb_ack_o_dut, wb_err_o => wb_err_o_dut, wb_rty_o => wb_rty_o_dut
+      wb_clk_i => wb_clk_i,
+      wb_rst_i => wb_rst_i,
+      wb_adr_i => wb_adr_i,
+      wb_dat_i => wb_dat_i,
+      wb_sel_i => wb_sel_i,
+      wb_we_i  => wb_we_i,
+      wb_cyc_i => wb_cyc_i,
+      wb_stb_i => wb_stb_i,
+      wb_cti_i => wb_cti_i,
+      wb_bte_i => wb_bte_i,
+      wb_dat_o => wb_dat_o_dut,
+      wb_ack_o => wb_ack_o_dut,
+      wb_err_o => wb_err_o_dut,
+      wb_rty_o => wb_rty_o_dut
     );
 
-  model : entity work.peripheral_types_model
+  -- Run the reference target in parallel on the same request signals.
+  u_reference_model : entity work.peripheral_types_model
     port map (
-      wb_clk_i => wb_clk_i, wb_rst_i => wb_rst_i, wb_adr_i => wb_adr_i,
-      wb_dat_i => wb_dat_i, wb_sel_i => wb_sel_i, wb_we_i => wb_we_i,
-      wb_cyc_i => wb_cyc_i, wb_stb_i => wb_stb_i, wb_cti_i => wb_cti_i, wb_bte_i => wb_bte_i,
-      wb_dat_o => wb_dat_o_ref, wb_ack_o => wb_ack_o_ref, wb_err_o => wb_err_o_ref, wb_rty_o => wb_rty_o_ref
+      wb_clk_i => wb_clk_i,
+      wb_rst_i => wb_rst_i,
+      wb_adr_i => wb_adr_i,
+      wb_dat_i => wb_dat_i,
+      wb_sel_i => wb_sel_i,
+      wb_we_i  => wb_we_i,
+      wb_cyc_i => wb_cyc_i,
+      wb_stb_i => wb_stb_i,
+      wb_cti_i => wb_cti_i,
+      wb_bte_i => wb_bte_i,
+      wb_dat_o => wb_dat_o_ref,
+      wb_ack_o => wb_ack_o_ref,
+      wb_err_o => wb_err_o_ref,
+      wb_rty_o => wb_rty_o_ref
     );
 
-  stimulus : process
+  -- Drive transactions and compare the design responses with the reference model.
+  p_stimulus : process
+
+    -- Initialize the request lines and release reset before the first transfer.
+
     procedure reset_bus is
     begin
+
       wb_rst_i <= '1';
       wb_cyc_i <= '0';
       wb_stb_i <= '0';
@@ -97,32 +137,44 @@ begin
       wait until falling_edge(wb_clk_i);
       wb_rst_i <= '0';
       wait until falling_edge(wb_clk_i);
+
     end procedure;
 
-    procedure wb_write(
-      constant addr    : in std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
-      constant data    : in std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-      constant sel     : in std_logic_vector(WB_SEL_WIDTH - 1 downto 0);
-      constant cti     : in std_logic_vector(2 downto 0);
-      constant bte     : in std_logic_vector(1 downto 0);
-      constant exp_err : in std_logic
+    -- Drive one Wishbone write through the transfer completion phase.
+
+    procedure wb_write (
+      -- Write address, payload and transfer controls.
+      constant ADDR    : in std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
+      constant DATA    : in std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+      constant SEL     : in std_logic_vector(WB_SEL_WIDTH - 1 downto 0);
+      constant CTI     : in std_logic_vector(2 downto 0);
+      constant BTE     : in std_logic_vector(1 downto 0);
+      constant EXP_ERR : in std_logic
     ) is
     begin
+
       wait until falling_edge(wb_clk_i);
-      wb_adr_i <= addr;
-      wb_dat_i <= data;
-      wb_sel_i <= sel;
+      wb_adr_i <= ADDR;
+      wb_dat_i <= DATA;
+      wb_sel_i <= SEL;
       wb_we_i  <= WRITING;
-      wb_cti_i <= cti;
-      wb_bte_i <= bte;
+      wb_cti_i <= CTI;
+      wb_bte_i <= BTE;
       wb_cyc_i <= '1';
       wb_stb_i <= '1';
       wait until rising_edge(wb_clk_i);
+
       while wb_ack_o_dut = '0' and wb_err_o_dut = '0' loop
+
         wait until rising_edge(wb_clk_i);
+
       end loop;
-      assert wb_ack_o_dut = (not exp_err) and wb_ack_o_ref = (not exp_err) and wb_err_o_dut = exp_err and wb_err_o_ref = exp_err report "WB write resp mismatch" severity failure;
-      if cti = CTI_CLASSIC or cti = CTI_END_OF_BURST then
+
+      assert wb_ack_o_dut = (not EXP_ERR) and wb_ack_o_ref = (not EXP_ERR) and
+             wb_err_o_dut = EXP_ERR and wb_err_o_ref = EXP_ERR
+        report "WB write resp mismatch" severity failure;
+
+      if CTI = CTI_CLASSIC or CTI = CTI_END_OF_BURST then
         wait until falling_edge(wb_clk_i);
         wb_cyc_i <= '0';
         wb_stb_i <= '0';
@@ -130,47 +182,63 @@ begin
         wb_cti_i <= CTI_CLASSIC;
         wb_bte_i <= BTE_LINEAR;
       end if;
+
     end procedure;
 
-    procedure wb_read(
-      constant addr     : in std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
-      constant cti      : in std_logic_vector(2 downto 0);
-      constant bte      : in std_logic_vector(1 downto 0);
-      constant exp_data : in std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
-      constant exp_err  : in std_logic
+    -- Issue one Wishbone read and check the returned data or status.
+
+    procedure wb_read (
+      -- Read address and expected result for this transfer.
+      constant ADDR     : in std_logic_vector(WB_ADDR_WIDTH - 1 downto 0);
+      constant CTI      : in std_logic_vector(2 downto 0);
+      constant BTE      : in std_logic_vector(1 downto 0);
+      constant EXP_DATA : in std_logic_vector(WB_DATA_WIDTH - 1 downto 0);
+      constant EXP_ERR  : in std_logic
     ) is
     begin
+
       wait until falling_edge(wb_clk_i);
-      wb_adr_i <= addr;
+      wb_adr_i <= ADDR;
       wb_dat_i <= (others => '0');
       wb_sel_i <= "1111";
       wb_we_i  <= READING;
-      wb_cti_i <= cti;
-      wb_bte_i <= bte;
+      wb_cti_i <= CTI;
+      wb_bte_i <= BTE;
       wb_cyc_i <= '1';
       wb_stb_i <= '1';
       wait until rising_edge(wb_clk_i);
+
       while wb_ack_o_dut = '0' and wb_err_o_dut = '0' loop
+
         wait until rising_edge(wb_clk_i);
+
       end loop;
-      assert wb_ack_o_dut = (not exp_err) and wb_ack_o_ref = (not exp_err) and
-             wb_err_o_dut = exp_err and wb_err_o_ref = exp_err
+
+      assert wb_ack_o_dut = (not EXP_ERR) and wb_ack_o_ref = (not EXP_ERR) and
+             wb_err_o_dut = EXP_ERR and wb_err_o_ref = EXP_ERR
         report "WB read resp mismatch" severity failure;
-      if exp_err = '0' then
-        assert wb_dat_o_dut = exp_data and wb_dat_o_ref = exp_data
+
+      if EXP_ERR = '0' then
+        assert wb_dat_o_dut = EXP_DATA and wb_dat_o_ref = EXP_DATA
           report "WB read data mismatch" severity failure;
       end if;
-      if cti = CTI_CLASSIC or cti = CTI_END_OF_BURST then
+
+      if CTI = CTI_CLASSIC or CTI = CTI_END_OF_BURST then
         wait until falling_edge(wb_clk_i);
         wb_cyc_i <= '0';
         wb_stb_i <= '0';
         wb_cti_i <= CTI_CLASSIC;
         wb_bte_i <= BTE_LINEAR;
       end if;
+
     end procedure;
+
   begin
+
     reset_bus;
+
     for i in BUS_TEST_VECTOR'range loop
+
       if BUS_TEST_VECTOR(i).is_write then
         wb_write(BUS_TEST_VECTOR(i).addr, BUS_TEST_VECTOR(i).wdata,
                  BUS_TEST_VECTOR(i).sel,  BUS_TEST_VECTOR(i).cti,
@@ -180,9 +248,13 @@ begin
                 BUS_TEST_VECTOR(i).bte,  BUS_TEST_VECTOR(i).exp_data,
                 BUS_TEST_VECTOR(i).exp_err);
       end if;
+
     end loop;
+
     report "Peripheral types WB template PASS" severity note;
     finish;
     wait;
-  end process;
+
+  end process p_stimulus;
+
 end architecture test;

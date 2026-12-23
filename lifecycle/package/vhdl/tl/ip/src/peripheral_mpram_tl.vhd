@@ -40,43 +40,50 @@
 --   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_biu_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_biu_pkg.all;
-
-entity peripheral_mpram_tl is
+entity peripheral_mpram_tl is -- Map TileLink transactions onto a separate memory port for each core.
   generic (
-    XLEN           : integer := 64;
-    PLEN           : integer := 64;
-    MEM_ABITS      : integer := 10;
+    -- Memory data word width in bits.
+    XLEN : integer := 64;
+    -- Bus byte-address width in bits.
+    PLEN : integer := 64;
+    -- Word-address width used at the memory port.
+    MEM_ABITS : integer := 10;
+    -- Number of independent memory ports.
     CORES_PER_TILE : integer := 8
-    );
+  );
   port (
-    rst : in std_logic;
-    clk : in std_logic;
+    -- Active-low asynchronous reset for the request and acknowledgment state.
+    rst : in    std_logic;
+    -- Clock for the bus interface and its memory-port control.
+    clk : in    std_logic;
 
     -- TILELINK Bus (Core ports)
-    biu_stb_i     : in  std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- strobe
-    biu_stb_ack_o : out std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- strobe acknowledge; can send new strobe
-    biu_d_ack_o   : out std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- data acknowledge (send new biu_d_i); for pipelined buses
-    biu_adri_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
-    biu_adro_o    : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
-    biu_size_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);          -- transfer size
-    biu_type_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);          -- burst type
-    biu_prot_i    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);          -- protection
-    biu_lock_i    : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    biu_we_i      : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    biu_d_i       : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-    biu_q_o       : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-    biu_ack_o     : out std_logic_vector(CORES_PER_TILE-1 downto 0);                      -- transfer acknowledge
-    biu_err_o     : out std_logic_vector(CORES_PER_TILE-1 downto 0)                       -- transfer error
-    );
-end peripheral_mpram_tl;
+    biu_stb_i     : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);               -- strobe
+    biu_stb_ack_o : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);               -- strobe acknowledge; can send new strobe
+    biu_d_ack_o   : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);               -- data acknowledge (send new biu_d_i); for pipelined buses
+    biu_adri_i    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(PLEN - 1 downto 0);
+    biu_adro_o    : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(PLEN - 1 downto 0);
+    biu_size_i    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0); -- transfer size
+    biu_type_i    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0); -- burst type
+    biu_prot_i    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0); -- protection
+    -- Lock attribute and write request payload from the bus interface.
+    biu_lock_i : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    biu_we_i   : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    biu_d_i    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
+    -- Read data returned from the selected memory port.
+    biu_q_o   : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
+    biu_ack_o : out   std_logic_vector(CORES_PER_TILE - 1 downto 0); -- transfer acknowledge
+    biu_err_o : out   std_logic_vector(CORES_PER_TILE - 1 downto 0)  -- transfer error
+  );
+end entity peripheral_mpram_tl;
 
-architecture rtl of peripheral_mpram_tl is
+architecture rtl of peripheral_mpram_tl is -- Decode requests and connect each core's RAM.
 
   ------------------------------------------------------------------------------
   -- Components
@@ -86,25 +93,26 @@ architecture rtl of peripheral_mpram_tl is
     generic (
       PLEN : integer := 10;
       XLEN : integer := 64
-      );
+    );
     port (
-      rst : in std_logic;
-      clk : in std_logic;
+      rst : in    std_logic;
+      clk : in    std_logic;
 
-      req_i  : in  std_logic;
-      we_i   : in  std_logic;
-      be_i   : in  std_logic_vector((XLEN+7)/8-1 downto 0);
-      addr_i : in  std_logic_vector(PLEN-1 downto 0);
-      data_i : in  std_logic_vector(XLEN-1 downto 0);
-      data_o : out std_logic_vector(XLEN-1 downto 0)
-      );
+      req_i  : in    std_logic;
+      we_i   : in    std_logic;
+      be_i   : in    std_logic_vector((XLEN + 7) / 8 - 1 downto 0);
+      addr_i : in    std_logic_vector(PLEN - 1 downto 0);
+      data_i : in    std_logic_vector(XLEN - 1 downto 0);
+      data_o : out   std_logic_vector(XLEN - 1 downto 0)
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
 
-  constant BE_SIZE  : integer := (XLEN+7)/8;
+  -- Number of byte-enable lanes per memory word.
+  constant BE_SIZE  : integer := (XLEN + 7) / 8;
   constant ADDR_LSB : integer := integer(ceil(log2(real(BE_SIZE))));
 
   -- HPROT
@@ -123,122 +131,211 @@ architecture rtl of peripheral_mpram_tl is
 
   function biu_size2hsize (
     size : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
+  ) return std_logic_vector is
   begin
+
     case (size) is
+
       when "000" =>
+
         return HSIZE_BYTE;
+
       when "001" =>
+
         return HSIZE_HWORD;
+
       when "010" =>
+
         return HSIZE_WORD;
+
       when "011" =>
+
         return HSIZE_DWORD;
+
       when "100" =>
+
         return HSIZE_QWORD;
+
       when others =>
+
         return UNDEF_SIZE;
+
     end case;
+
   end biu_size2hsize;
 
   function gen_be (
     hsize : std_logic_vector(2 downto 0);
-    addr  : std_logic_vector(PLEN-1 downto 0)
-    ) return std_logic_vector is
+    addr  : std_logic_vector(PLEN - 1 downto 0)
+  ) return std_logic_vector is
+
     variable full_be     : std_logic_vector(15 downto 0);
     variable addr_offset : std_logic_vector(3 downto 0);
     variable addr_masked : std_logic_vector(3 downto 0);
+
   begin
+
     case (hsize) is
+
       when HSIZE_QWORD =>
+
         full_be := X"FFFF";
+
       when HSIZE_DWORD =>
+
         full_be := X"00FF";
+
       when HSIZE_WORD =>
+
         full_be := X"000F";
+
       when HSIZE_HWORD =>
+
         full_be := X"0003";
+
       when others =>
+
         full_be := X"0001";
+
     end case;
 
     case (XLEN) is
+
       when 128 =>
+
         addr_offset := "1111";
+
       when 64 =>
+
         addr_offset := "0111";
+
       when 32 =>
+
         addr_offset := "0011";
+
       when 16 =>
+
         addr_offset := "0001";
+
       when others =>
+
         addr_offset := "0000";
+
     end case;
 
     addr_masked := addr(3 downto 0) and addr_offset;
-    return std_logic_vector(unsigned(full_be(BE_SIZE-1 downto 0)) sll to_integer(unsigned(addr_masked)));
+    return std_logic_vector(unsigned(full_be(BE_SIZE - 1 downto 0)) sll to_integer(unsigned(addr_masked)));
+
   end gen_be;
 
   -- convert burst type to counter length (actually length -1)
+
   function biu_type2cnt (
     biu_type : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
+  ) return std_logic_vector is
   begin
+
     case (biu_type) is
+
       when HBURST_SINGLE =>
+
         return std_logic_vector(to_unsigned(0, 4));
+
       when HBURST_INCR =>
+
         return std_logic_vector(to_unsigned(0, 4));
+
       when HBURST_WRAP4 =>
+
         return std_logic_vector(to_unsigned(3, 4));
+
       when HBURST_INCR4 =>
+
         return std_logic_vector(to_unsigned(3, 4));
+
       when HBURST_WRAP8 =>
+
         return std_logic_vector(to_unsigned(7, 4));
+
       when HBURST_INCR8 =>
+
         return std_logic_vector(to_unsigned(7, 4));
+
       when HBURST_WRAP16 =>
+
         return std_logic_vector(to_unsigned(15, 4));
+
       when HBURST_INCR16 =>
+
         return std_logic_vector(to_unsigned(15, 4));
+
       when others =>
+
         return "XXXX";
+
     end case;
+
   end biu_type2cnt;
 
   -- convert burst type to hburst
+
   function biu_type2hburst (
     biu_type : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
+  ) return std_logic_vector is
   begin
+
     case (biu_type) is
+
       when HBURST_SINGLE =>
+
         return HBURST_SINGLE;
+
       when HBURST_INCR =>
+
         return HBURST_INCR;
+
       when HBURST_WRAP4 =>
+
         return HBURST_WRAP4;
+
       when HBURST_INCR4 =>
+
         return HBURST_INCR4;
+
       when HBURST_WRAP8 =>
+
         return HBURST_WRAP8;
+
       when HBURST_INCR8 =>
+
         return HBURST_INCR8;
+
       when HBURST_WRAP16 =>
+
         return HBURST_WRAP16;
+
       when HBURST_INCR16 =>
+
         return HBURST_INCR16;
+
       when others =>
+
         return UNDEF_BURST;
+
     end case;
+
   end biu_type2hburst;
 
   -- convert protection encoding
+
   function biu_prot2hprot (
     biu_prot : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
+  ) return std_logic_vector is
+
     variable result : std_logic_vector(3 downto 0);
+
   begin
+
     if (reduce_or(biu_prot and PROT_DATA) = '1') then
       result := HPROT_DATA;
     else
@@ -258,57 +355,76 @@ architecture rtl of peripheral_mpram_tl is
     end if;
 
     return result;
+
   end biu_prot2hprot;
 
   -- calculate next burst address
+
   function nxt_addr (
-    addr   : std_logic_vector(PLEN-1 downto 0);
+    addr   : std_logic_vector(PLEN - 1 downto 0);
+    -- Burst metadata and progress tracked for the requested transfer.
     hburst : std_logic_vector(2 downto 0)
-    ) return std_logic_vector is
-    variable next_a : std_logic_vector(PLEN-1 downto 0);
+  ) return std_logic_vector is
+
+    variable next_a : std_logic_vector(PLEN - 1 downto 0);
+
   begin
+
     -- next linear address
     if (XLEN = 32) then
-      next_a := std_logic_vector(unsigned(addr) + to_unsigned(4, PLEN));
+      next_a             := std_logic_vector(unsigned(addr) + to_unsigned(4, PLEN));
       next_a(1 downto 0) := "00";
     else
-      next_a := std_logic_vector(unsigned(addr) + to_unsigned(8, PLEN));
+      next_a             := std_logic_vector(unsigned(addr) + to_unsigned(8, PLEN));
       next_a(2 downto 0) := "000";
     end if;
 
     -- wrap?
     case (hburst) is
+
       when HBURST_WRAP4 =>
+
         if (XLEN = 32) then
-          next_a := addr(PLEN-1 downto 4) & next_a(3 downto 0);
+          next_a := addr(PLEN - 1 downto 4) & next_a(3 downto 0);
         else
-          next_a := addr(PLEN-1 downto 5) & next_a(4 downto 0);
+          next_a := addr(PLEN - 1 downto 5) & next_a(4 downto 0);
         end if;
+
       when HBURST_WRAP8 =>
+
         if (XLEN = 32) then
-          next_a := addr(PLEN-1 downto 5) & next_a(4 downto 0);
+          next_a := addr(PLEN - 1 downto 5) & next_a(4 downto 0);
         else
-          next_a := addr(PLEN-1 downto 6) & next_a(5 downto 0);
+          next_a := addr(PLEN - 1 downto 6) & next_a(5 downto 0);
         end if;
+
       when HBURST_WRAP16 =>
+
         if (XLEN = 32) then
-          next_a := addr(PLEN-1 downto 6) & next_a(5 downto 0);
+          next_a := addr(PLEN - 1 downto 6) & next_a(5 downto 0);
         else
-          next_a := addr(PLEN-1 downto 7) & next_a(6 downto 0);
+          next_a := addr(PLEN - 1 downto 7) & next_a(6 downto 0);
         end if;
+
       when others =>
+
         null;
+
     end case;
 
     return next_a;
+
   end nxt_addr;
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  generating_0 : for t in 0 to CORES_PER_TILE - 1 generate
+  -- Replicate the bus decoding and storage for each attached core.
+
+  gen_core_ports : for t in 0 to CORES_PER_TILE - 1 generate
     signal hburst    : std_logic_vector(2 downto 0);
     signal burst_cnt : std_logic_vector(3 downto 0);
 
@@ -316,16 +432,20 @@ begin
     signal data_ena_d  : std_logic;
     signal biu_err_int : std_logic;
 
+    -- Qualify the operation presented to the underlying memory port.
     signal req_int    : std_logic;
     signal we_int     : std_logic;
-    signal be_int     : std_logic_vector(BE_SIZE-1 downto 0);
-    signal addr_int   : std_logic_vector(PLEN-1 downto 0);
-    signal data_i_int : std_logic_vector(XLEN-1 downto 0);
-    signal data_o_int : std_logic_vector(XLEN-1 downto 0);
+    signal be_int     : std_logic_vector(BE_SIZE - 1 downto 0);
+    signal addr_int   : std_logic_vector(PLEN - 1 downto 0);
+    signal data_i_int : std_logic_vector(XLEN - 1 downto 0);
+    signal data_o_int : std_logic_vector(XLEN - 1 downto 0);
+
   begin
     -- State Machine
-    processing_0 : process (clk, rst)
+    -- Track requests, burst progression and memory write controls.
+    p_request_control : process (clk, rst)
     begin
+
       if (rst = '0') then
         data_ena    <= '0';
         biu_err_int <= '0';
@@ -339,7 +459,7 @@ begin
         -- strobe/ack signals
         biu_err_int <= '0';
 
-        if (reduce_nor(burst_cnt) = '1') then  -- burst complete
+        if (reduce_nor(burst_cnt) = '1') then      -- burst complete
           if (biu_stb_i(t) = '1' and biu_err_int = '0') then
             data_ena  <= '1';
             burst_cnt <= biu_type2cnt(biu_type_i(t));
@@ -352,17 +472,20 @@ begin
             data_ena <= '0';
             req_int  <= '0';
           end if;
-        else  -- continue burst
+        else                                       -- continue burst
           data_ena  <= '1';
           burst_cnt <= std_logic_vector(unsigned(burst_cnt) - to_unsigned(1, 4));
-          addr_int  <= nxt_addr(addr_int, hburst);  -- next address
+          addr_int  <= nxt_addr(addr_int, hburst); -- next address
         end if;
       end if;
-    end process;
+
+    end process p_request_control;
 
     -- Data section
-    processing_1 : process (clk, rst)
+    -- Register the bus data and acknowledged address.
+    p_transfer_data : process (clk, rst)
     begin
+
       if (rst = '0') then
         data_o_int    <= (others => '0');
         biu_adro_o(t) <= (others => '0');
@@ -370,16 +493,20 @@ begin
         data_o_int    <= biu_d_i(t);
         biu_adro_o(t) <= addr_int;
       end if;
-    end process;
 
-    processing_2 : process (clk, rst)
+    end process p_transfer_data;
+
+    -- Delay the data enable for the read acknowledgment.
+    p_read_ack_delay : process (clk, rst)
     begin
+
       if (rst = '0') then
         data_ena_d <= '0';
       elsif (rising_edge(clk)) then
         data_ena_d <= data_ena;
       end if;
-    end process;
+
+    end process p_read_ack_delay;
 
     biu_q_o(t)       <= data_i_int;
     biu_ack_o(t)     <= data_ena_d;
@@ -387,11 +514,11 @@ begin
     biu_stb_ack_o(t) <= reduce_nor(burst_cnt) and biu_stb_i(t) and not biu_err_int;
     biu_err_o(t)     <= biu_err_int;
 
-    mpram_generic_tl : peripheral_mpram_generic_tl
+    u_memory : peripheral_mpram_generic_tl -- Connect this core's decoded request and byte strobes to its RAM.
       generic map (
         PLEN => MEM_ABITS,
         XLEN => XLEN
-        )
+      )
       port map (
         rst => rst,
         clk => clk,
@@ -399,10 +526,11 @@ begin
         req_i  => req_int,
         we_i   => we_int,
         be_i   => be_int,
-        addr_i => addr_int(MEM_ABITS+ADDR_LSB-1 downto ADDR_LSB),
+        addr_i => addr_int(MEM_ABITS + ADDR_LSB - 1 downto ADDR_LSB),
         data_i => data_o_int,
         data_o => data_i_int
-        );
-  end generate generating_0;
+      );
 
-end rtl;
+  end generate gen_core_ports;
+
+end architecture rtl;

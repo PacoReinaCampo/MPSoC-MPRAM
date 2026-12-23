@@ -40,36 +40,45 @@
 
 import peripheral_apb4_pkg::*;
 
-module peripheral_mpram_apb4 #(
+module peripheral_mpram_apb4 #(  // Map APB4 transactions onto a separate memory port for each core.
   parameter MEM_SIZE       = 256,         // Memory in Bytes
   parameter MEM_DEPTH      = 256,         // Memory depth
+  // Bus byte-address width in bits.
   parameter PLEN           = PADDR_SIZE,
+  // Memory data word width in bits.
   parameter XLEN           = PDATA_SIZE,
+  // Number of independent memory ports.
   parameter CORES_PER_TILE = 8
 ) (
-  input PRESETn,
-  input PCLK,
+  // Active-low asynchronous reset for registered read data.
+  input preset_n,
+  input pclk,
 
   // APB4 Slave Interfaces
-  input  [CORES_PER_TILE-1:0]                  PSEL,
-  input  [CORES_PER_TILE-1:0]                  PENABLE,
-  input  [CORES_PER_TILE-1:0][PLEN       -1:0] PADDR,
-  input  [CORES_PER_TILE-1:0]                  PWRITE,
-  input  [CORES_PER_TILE-1:0][XLEN       -1:0] PWDATA,
-  input  [CORES_PER_TILE-1:0][(XLEN+7)/8 -1:0] PSTRB,
-  output [CORES_PER_TILE-1:0][XLEN       -1:0] PRDATA,
-  output [CORES_PER_TILE-1:0]                  PREADY,
-  output [CORES_PER_TILE-1:0]                  PSLVERR
+  // Select and request signals for the independent APB ports.
+  input  [CORES_PER_TILE-1:0]                  psel,
+  input  [CORES_PER_TILE-1:0]                  penable,
+  input  [CORES_PER_TILE-1:0][PLEN       -1:0] paddr,
+  input  [CORES_PER_TILE-1:0]                  pwrite,
+  input  [CORES_PER_TILE-1:0][XLEN       -1:0] pwdata,
+  input  [CORES_PER_TILE-1:0][(XLEN+7)/8 -1:0] pstrb,
+  // Read data and completion signals returned to each core.
+  output [CORES_PER_TILE-1:0][XLEN       -1:0] prdata,
+  output [CORES_PER_TILE-1:0]                  pready,
+  output [CORES_PER_TILE-1:0]                  pslverr
 );
 
   //////////////////////////////////////////////////////////////////////////////
   // Constants
   //////////////////////////////////////////////////////////////////////////////
 
+  // Number of byte-enable lanes per memory word.
   localparam BE_SIZE = (XLEN + 7) / 8;
 
+  // Convert the configured byte capacity to addressable words.
   localparam MEM_SIZE_DEPTH = 8 * MEM_SIZE / XLEN;
   localparam REAL_MEM_DEPTH = MEM_DEPTH > MEM_SIZE_DEPTH ? MEM_DEPTH : MEM_SIZE_DEPTH;
+  // Word-address width used at the memory port.
   localparam MEM_ABITS = $clog2(REAL_MEM_DEPTH);
   localparam MEM_ABITS_LSB = $clog2(BE_SIZE);
 
@@ -79,6 +88,7 @@ module peripheral_mpram_apb4 #(
 
   genvar t;
 
+  // Qualify the operation presented to the underlying memory port.
   logic               req_int[CORES_PER_TILE];
   logic               we_int [CORES_PER_TILE];
   logic [BE_SIZE-1:0] be_int [CORES_PER_TILE];
@@ -89,32 +99,33 @@ module peripheral_mpram_apb4 #(
   //////////////////////////////////////////////////////////////////////////////
 
   generate
+    // Replicate the bus decoding and storage for each attached core.
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
       // Read on SETUP phase so data is ready on ACCESS phase (0 wait states);
       // Write commits at the end of ACCESS phase.
-      assign req_int[t] = PSEL[t] & ((PWRITE[t] & PENABLE[t]) | (~PWRITE[t] & ~PENABLE[t]));
-      assign we_int[t]  = PSEL[t] & PENABLE[t] & PWRITE[t];
-      assign be_int[t]  = PSTRB[t];
+      assign req_int[t] = psel[t] & ((pwrite[t] & penable[t]) | (~pwrite[t] & ~penable[t]));
+      assign we_int[t]  = psel[t] & penable[t] & pwrite[t];
+      assign be_int[t]  = pstrb[t];
 
-      peripheral_mpram_generic_apb4 #(
+      peripheral_mpram_generic_apb4 #(  // Connect this core's decoded request and byte strobes to its RAM.
         .ABITS(MEM_ABITS),
         .DBITS(XLEN)
-      ) mpram_generic_apb4 (
-        .rst_ni(PRESETn),
-        .clk_i (PCLK),
+      ) u_memory (
+        .rst_ni(preset_n),
+        .clk_i (pclk),
 
         .req_i (req_int[t]),
         .we_i  (we_int[t]),
         .be_i  (be_int[t]),
-        .addr_i(PADDR[t][MEM_ABITS_LSB+:MEM_ABITS]),
-        .din_i (PWDATA[t]),
+        .addr_i(paddr[t][MEM_ABITS_LSB+:MEM_ABITS]),
+        .din_i (pwdata[t]),
         .dout_o(dout[t])
       );
 
       // APB4 bus response
-      assign PRDATA[t]  = dout[t];
-      assign PREADY[t]  = 1'b1;
-      assign PSLVERR[t] = 1'b0;
+      assign prdata[t]  = dout[t];
+      assign pready[t]  = 1'b1;
+      assign pslverr[t] = 1'b0;
     end
   endgenerate
 endmodule

@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the AHB4 slave bus interface for the testbench.
 module peripheral_bfm_slave_ahb4 (
 
   // Global Signals

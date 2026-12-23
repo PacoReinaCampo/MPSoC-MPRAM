@@ -40,78 +40,88 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
 
-use work.vhdl_pkg.all;
-
-entity peripheral_mpram_axi4 is
+entity peripheral_mpram_axi4 is -- Map AXI4 transactions onto a separate memory port for each core.
   generic (
-    AXI_ID_WIDTH   : integer := 10;
+    -- AXI transaction identifier width in bits.
+    AXI_ID_WIDTH : integer := 10;
+    -- AXI byte address width in bits.
     AXI_ADDR_WIDTH : integer := 64;
+    -- AXI transfer payload width in bits.
     AXI_DATA_WIDTH : integer := 64;
+    -- Number of write strobes per AXI data beat.
     AXI_STRB_WIDTH : integer := 8;
+    -- Width reserved for AXI user sideband bits.
     AXI_USER_WIDTH : integer := 10;
-    MEM_ABITS      : integer := 10;
+    -- Word-address width used at the memory port.
+    MEM_ABITS : integer := 10;
+    -- Number of independent memory ports.
     CORES_PER_TILE : integer := 8
-    );
+  );
   port (
-    clk_i  : in std_logic;              -- Clock
-    rst_ni : in std_logic;              -- Asynchronous reset active low
+    clk_i  : in    std_logic; -- Clock
+    rst_ni : in    std_logic; -- Asynchronous reset active low
 
-    axi_aw_id     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_ID_WIDTH-1 downto 0);
-    axi_aw_addr   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_ADDR_WIDTH-1 downto 0);
-    axi_aw_len    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(7 downto 0);
-    axi_aw_size   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    axi_aw_burst  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(1 downto 0);
-    axi_aw_lock   : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_aw_cache  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    axi_aw_prot   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    axi_aw_qos    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    axi_aw_region : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    axi_aw_user   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_USER_WIDTH-1 downto 0);
-    axi_aw_valid  : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_aw_ready  : out std_logic_vector(CORES_PER_TILE-1 downto 0);
+    axi_aw_id     : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_ID_WIDTH - 1 downto 0);
+    axi_aw_addr   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_ADDR_WIDTH - 1 downto 0);
+    axi_aw_len    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(7 downto 0);
+    axi_aw_size   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0);
+    axi_aw_burst  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(1 downto 0);
+    axi_aw_lock   : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_aw_cache  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    axi_aw_prot   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0);
+    axi_aw_qos    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    axi_aw_region : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    axi_aw_user   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_USER_WIDTH - 1 downto 0);
+    axi_aw_valid  : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_aw_ready  : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
 
-    axi_ar_id     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_ID_WIDTH-1 downto 0);
-    axi_ar_addr   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_ADDR_WIDTH-1 downto 0);
-    axi_ar_len    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(7 downto 0);
-    axi_ar_size   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    axi_ar_burst  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(1 downto 0);
-    axi_ar_lock   : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_ar_cache  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    axi_ar_prot   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    axi_ar_qos    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    axi_ar_region : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    axi_ar_user   : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_USER_WIDTH-1 downto 0);
-    axi_ar_valid  : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_ar_ready  : out std_logic_vector(CORES_PER_TILE-1 downto 0);
+    -- Read-address channel request fields and handshake, indexed by core.
+    axi_ar_id     : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_ID_WIDTH - 1 downto 0);
+    axi_ar_addr   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_ADDR_WIDTH - 1 downto 0);
+    axi_ar_len    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(7 downto 0);
+    axi_ar_size   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0);
+    axi_ar_burst  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(1 downto 0);
+    axi_ar_lock   : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_ar_cache  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    axi_ar_prot   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0);
+    axi_ar_qos    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    axi_ar_region : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    axi_ar_user   : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_USER_WIDTH - 1 downto 0);
+    axi_ar_valid  : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_ar_ready  : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
 
-    axi_w_data  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_DATA_WIDTH-1 downto 0);
-    axi_w_strb  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_STRB_WIDTH-1 downto 0);
-    axi_w_last  : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_w_user  : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_USER_WIDTH-1 downto 0);
-    axi_w_valid : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_w_ready : out std_logic_vector(CORES_PER_TILE-1 downto 0);
+    -- Write-data channel payload, strobes and beat handshake.
+    axi_w_data  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_DATA_WIDTH - 1 downto 0);
+    axi_w_strb  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_STRB_WIDTH - 1 downto 0);
+    axi_w_last  : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_w_user  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_USER_WIDTH - 1 downto 0);
+    axi_w_valid : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_w_ready : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
 
-    axi_r_id    : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_ID_WIDTH-1 downto 0);
-    axi_r_data  : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_DATA_WIDTH-1 downto 0);
-    axi_r_resp  : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(1 downto 0);
-    axi_r_last  : out std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_r_user  : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_USER_WIDTH-1 downto 0);
-    axi_r_valid : out std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_r_ready : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
+    -- Read-data channel returns the ID, outcome and final beat.
+    axi_r_id    : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_ID_WIDTH - 1 downto 0);
+    axi_r_data  : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_DATA_WIDTH - 1 downto 0);
+    axi_r_resp  : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(1 downto 0);
+    axi_r_last  : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_r_user  : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_USER_WIDTH - 1 downto 0);
+    axi_r_valid : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_r_ready : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
 
-    axi_b_id    : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_ID_WIDTH-1 downto 0);
-    axi_b_resp  : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(1 downto 0);
-    axi_b_user  : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(AXI_USER_WIDTH-1 downto 0);
-    axi_b_valid : out std_logic_vector(CORES_PER_TILE-1 downto 0);
-    axi_b_ready : in  std_logic_vector(CORES_PER_TILE-1 downto 0)
-    );
-end peripheral_mpram_axi4;
+    -- Write-response channel acknowledges the completed burst.
+    axi_b_id    : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_ID_WIDTH - 1 downto 0);
+    axi_b_resp  : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(1 downto 0);
+    axi_b_user  : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(AXI_USER_WIDTH - 1 downto 0);
+    axi_b_valid : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    axi_b_ready : in    std_logic_vector(CORES_PER_TILE - 1 downto 0)
+  );
+end entity peripheral_mpram_axi4;
 
-architecture rtl of peripheral_mpram_axi4 is
+architecture rtl of peripheral_mpram_axi4 is -- Decode requests and connect each core's RAM.
 
   ------------------------------------------------------------------------------
   -- Components
@@ -121,21 +131,21 @@ architecture rtl of peripheral_mpram_axi4 is
     generic (
       AXI_ADDR_WIDTH : integer := 10;
       AXI_DATA_WIDTH : integer := 32
-      );
+    );
     port (
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
-      req_i : in std_logic;
-      we_i  : in std_logic;
+      req_i : in    std_logic;
+      we_i  : in    std_logic;
 
-      be_i : in std_logic_vector(AXI_DATA_WIDTH/8-1 downto 0);
+      be_i : in    std_logic_vector(AXI_DATA_WIDTH / 8 - 1 downto 0);
 
-      addr_i : in std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-      data_i : in std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+      addr_i : in    std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+      data_i : in    std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
 
-      data_o : out std_logic_vector(AXI_DATA_WIDTH-1 downto 0)
-      );
+      data_o : out   std_logic_vector(AXI_DATA_WIDTH - 1 downto 0)
+    );
   end component;
 
   ------------------------------------------------------------------------------
@@ -146,132 +156,153 @@ architecture rtl of peripheral_mpram_axi4 is
   -- - for wrapping bursts, the burst length must be 2, 4, 8, or 16
   -- - a burst must not cross a 4KB address boundary
   -- - early termination of bursts is not supported.
+
   subtype axi_burst_t is std_logic_vector(1 downto 0);
 
   constant FIXED : axi_burst_t := "00";
   constant INCR  : axi_burst_t := "01";
   constant WRAP  : axi_burst_t := "10";
 
-  constant LOG_NR_BYTES : integer := integer(ceil(log2(real(AXI_DATA_WIDTH/8))));
+  -- Number of byte-address bits below a memory word index.
+  constant LOG_NR_BYTES : integer := integer(ceil(log2(real(AXI_DATA_WIDTH / 8))));
 
-  type ax_req_t is record
-    id    : std_logic_vector(AXI_ID_WIDTH-1 downto 0);
-    addr  : std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
+  type ax_req_t is record -- Store the address and control fields for the active AXI burst.
+    id    : std_logic_vector(AXI_ID_WIDTH - 1 downto 0);
+    addr  : std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
     len   : std_logic_vector(7 downto 0);
     size  : std_logic_vector(2 downto 0);
     burst : axi_burst_t;
   end record;
 
-  constant AX_REQ_ZERO : ax_req_t := (
-    id    => (others => '0'),
-    addr  => (others => '0'),
-    len   => (others => '0'),
-    size  => (others => '0'),
-    burst => FIXED
-    );
+  constant AX_REQ_ZERO : ax_req_t := (id => (others => '0'), addr => (others => '0'), len => (others => '0'), size => (others => '0'), burst => FIXED); -- Reset value for the stored burst descriptor.
 
-  type state_t is (IDLE, READ, WRITE, SEND_B, WAIT_WVALID);
+  type state_t is (STATE_IDLE, STATE_READ, STATE_WRITE, STATE_SEND_B, STATE_WAIT_WVALID); -- Track the transfer phases from request through response.
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
 
-  function next_address (
-    addr  : std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
+  function next_address ( -- Compute the next byte address from burst size, length and mode.
+    addr  : std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
     len   : std_logic_vector(7 downto 0);
     size  : std_logic_vector(2 downto 0);
     burst : axi_burst_t
-    ) return std_logic_vector is
-    variable step      : unsigned(AXI_ADDR_WIDTH-1 downto 0);
-    variable mask      : unsigned(AXI_ADDR_WIDTH-1 downto 0);
-    variable next_addr : unsigned(AXI_ADDR_WIDTH-1 downto 0);
+  ) return std_logic_vector is
+
+    variable step      : unsigned(AXI_ADDR_WIDTH - 1 downto 0);
+    variable mask      : unsigned(AXI_ADDR_WIDTH - 1 downto 0);
+    variable next_addr : unsigned(AXI_ADDR_WIDTH - 1 downto 0);
+
   begin
+
     -- Align the next beat to the transfer size, not the bus width.
     step      := shift_left(to_unsigned(1, AXI_ADDR_WIDTH), to_integer(unsigned(size)));
     next_addr := (unsigned(addr) and not (step - 1)) + step;
     -- For aligned WRAP transfers, only the bits selected by AxLEN change.
-    mask      := shift_left(resize(unsigned(len), AXI_ADDR_WIDTH), to_integer(unsigned(size)));
+    mask := shift_left(resize(unsigned(len), AXI_ADDR_WIDTH), to_integer(unsigned(size)));
+
     case burst is
-      when FIXED  => return addr;
-      when WRAP   => return std_logic_vector((unsigned(addr) and not mask) or (next_addr and mask));
+
+      when FIXED => return addr;
+
+      when WRAP => return std_logic_vector((unsigned(addr) and not mask) or (next_addr and mask));
+
       when others => return std_logic_vector(next_addr);
+
     end case;
+
   end next_address;
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  generating_0 : for t in 0 to CORES_PER_TILE - 1 generate
-    -- Registers
-    signal state_d, state_q       : state_t;
-    signal ax_req_d, ax_req_q     : ax_req_t;
-    signal req_addr_d, req_addr_q : std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    signal cnt_d, cnt_q           : std_logic_vector(7 downto 0);
+  -- Replicate the bus decoding and storage for each attached core.
 
+  gen_core_ports : for t in 0 to CORES_PER_TILE - 1 generate
+    -- Registers
+    -- Current and next transaction state and burst bookkeeping.
+    signal state_d    : state_t;
+    signal state_q    : state_t;
+    signal ax_req_d   : ax_req_t;
+    signal ax_req_q   : ax_req_t;
+    signal req_addr_d : std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    signal req_addr_q : std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    signal cnt_d      : std_logic_vector(7 downto 0);
+    signal cnt_q      : std_logic_vector(7 downto 0);
+
+    -- Qualify the operation presented to the underlying memory port.
     signal req_int    : std_logic;
     signal we_int     : std_logic;
-    signal be_int     : std_logic_vector(AXI_DATA_WIDTH/8-1 downto 0);
-    signal addr_int   : std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-    signal data_i_int : std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
-    signal data_o_int : std_logic_vector(AXI_DATA_WIDTH-1 downto 0);
+    signal be_int     : std_logic_vector(AXI_DATA_WIDTH / 8 - 1 downto 0);
+    signal addr_int   : std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+    signal data_i_int : std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+    signal data_o_int : std_logic_vector(AXI_DATA_WIDTH - 1 downto 0);
+
   begin
-    processing_0 : process (all)
-      variable v_addr_int            : std_logic_vector(AXI_ADDR_WIDTH-1 downto 0);
-      variable v_axi_r_last          : std_logic;
+    -- Decode AXI transfers and compute the next transaction state and memory controls.
+    p_transaction_decode : process (all)
+
+      variable v_addr_int   : std_logic_vector(AXI_ADDR_WIDTH - 1 downto 0);
+      variable v_axi_r_last : std_logic;
+
     begin
+
       -- Transaction attributes
       -- default assignments
-      state_d         <= state_q;
-      ax_req_d        <= ax_req_q;
-      req_addr_d      <= req_addr_q;
-      cnt_d           <= cnt_q;
+      state_d    <= state_q;
+      ax_req_d   <= ax_req_q;
+      req_addr_d <= req_addr_q;
+      cnt_d      <= cnt_q;
       -- Memory default assignments
-      data_o_int      <= axi_w_data(t);
-      be_int          <= axi_w_strb(t)(AXI_DATA_WIDTH/8-1 downto 0);
-      we_int          <= '0';
-      req_int         <= '0';
-      v_addr_int      := (others => '0');
+      data_o_int <= axi_w_data(t);
+      be_int     <= axi_w_strb(t)(AXI_DATA_WIDTH / 8 - 1 downto 0);
+      we_int     <= '0';
+      req_int    <= '0';
+      v_addr_int := (others => '0');
       -- AXI assignments
       -- request
       axi_aw_ready(t) <= '0';
       axi_ar_ready(t) <= '0';
       -- read response channel
-      axi_r_valid(t)  <= '0';
-      axi_r_data(t)   <= data_i_int;
-      axi_r_resp(t)   <= (others => '0');
-      v_axi_r_last    := '0';
-      axi_r_id(t)     <= ax_req_q.id;
-      axi_r_user(t)   <= (others => '0');
+      axi_r_valid(t) <= '0';
+      axi_r_data(t)  <= data_i_int;
+      axi_r_resp(t)  <= (others => '0');
+      v_axi_r_last   := '0';
+      axi_r_id(t)    <= ax_req_q.id;
+      axi_r_user(t)  <= (others => '0');
       -- slave write data channel
-      axi_w_ready(t)  <= '0';
+      axi_w_ready(t) <= '0';
       -- write response channel
-      axi_b_valid(t)  <= '0';
-      axi_b_resp(t)   <= (others => '0');
-      axi_b_id(t)     <= (others => '0');
-      axi_b_user(t)   <= (others => '0');
+      axi_b_valid(t) <= '0';
+      axi_b_resp(t)  <= (others => '0');
+      axi_b_id(t)    <= (others => '0');
+      axi_b_user(t)  <= (others => '0');
 
       case (state_q) is
-        when IDLE =>
+
+        when STATE_IDLE =>
+
           -- Wait for a read or write
           -- Read
           if (axi_ar_valid(t) = '1') then
             axi_ar_ready(t) <= '1';
             -- sample ax
-            ax_req_d.id     <= axi_ar_id(t);
-            ax_req_d.addr   <= axi_ar_addr(t);
-            ax_req_d.len    <= axi_ar_len(t);
-            ax_req_d.size   <= axi_ar_size(t);
-            ax_req_d.burst  <= axi_ar_burst(t);
-            state_d         <= READ;
+            ax_req_d.id    <= axi_ar_id(t);
+            ax_req_d.addr  <= axi_ar_addr(t);
+            ax_req_d.len   <= axi_ar_len(t);
+            ax_req_d.size  <= axi_ar_size(t);
+            ax_req_d.burst <= axi_ar_burst(t);
+            state_d        <= STATE_READ;
             -- we can request the first address, this saves us time
-            req_int         <= '1';
-            v_addr_int      := axi_ar_addr(t);
+            req_int    <= '1';
+            v_addr_int := axi_ar_addr(t);
             -- save the address
-            req_addr_d      <= axi_ar_addr(t);
+            req_addr_d <= axi_ar_addr(t);
             -- save the ar_len
-            cnt_d           <= std_logic_vector(to_unsigned(1, 8));
+            cnt_d <= std_logic_vector(to_unsigned(1, 8));
           -- Write
           elsif (axi_aw_valid(t) = '1') then
             axi_aw_ready(t) <= '1';
@@ -279,29 +310,30 @@ begin
             v_addr_int      := axi_aw_addr(t);
             req_addr_d      <= axi_aw_addr(t);
             -- sample ax
-            ax_req_d.id     <= axi_aw_id(t);
-            ax_req_d.addr   <= axi_aw_addr(t);
-            ax_req_d.len    <= axi_aw_len(t);
-            ax_req_d.size   <= axi_aw_size(t);
-            ax_req_d.burst  <= axi_aw_burst(t);
+            ax_req_d.id    <= axi_aw_id(t);
+            ax_req_d.addr  <= axi_aw_addr(t);
+            ax_req_d.len   <= axi_aw_len(t);
+            ax_req_d.size  <= axi_aw_size(t);
+            ax_req_d.burst <= axi_aw_burst(t);
             -- we've got our first w_valid so start the write process
             if (axi_w_valid(t) = '1') then
               req_int <= '1';
               we_int  <= '1';
               if (axi_w_last(t) = '1') then
-                state_d <= SEND_B;
+                state_d <= STATE_SEND_B;
               else
-                state_d <= WRITE;
+                state_d <= STATE_WRITE;
               end if;
               cnt_d <= std_logic_vector(to_unsigned(1, 8));
             else
               -- we still have to wait for the first w_valid to arrive
-              state_d <= WAIT_WVALID;
+              state_d <= STATE_WAIT_WVALID;
             end if;
           end if;
 
         -- ~> we are still missing a w_valid
-        when WAIT_WVALID =>
+        when STATE_WAIT_WVALID =>
+
           axi_w_ready(t) <= '1';
           v_addr_int     := ax_req_q.addr;
           -- we can now make our first request
@@ -309,17 +341,18 @@ begin
             req_int <= '1';
             we_int  <= '1';
             if (axi_w_last(t) = '1') then
-              state_d <= SEND_B;
+              state_d <= STATE_SEND_B;
             else
-              state_d <= WRITE;
+              state_d <= STATE_WRITE;
             end if;
             cnt_d <= std_logic_vector(to_unsigned(1, 8));
           end if;
 
-        when READ =>
+        when STATE_READ =>
+
           -- keep request to memory high
-          req_int        <= '1';
-          v_addr_int     := req_addr_q;
+          req_int    <= '1';
+          v_addr_int := req_addr_q;
           -- send the response
           axi_r_valid(t) <= '1';
           axi_r_data(t)  <= data_i_int;
@@ -332,56 +365,64 @@ begin
             -- we need to change the address here for the upcoming request
             -- we sent the last byte -> go back to idle
             if (v_axi_r_last = '1') then
-              state_d <= IDLE;
+              state_d <= STATE_IDLE;
               -- we already got everything
               req_int <= '0';
             end if;
             -- save the request address for the next cycle
             req_addr_d <= v_addr_int;
             -- increment beat counter as the master has consumed the read data
-            cnt_d      <= std_logic_vector(unsigned(cnt_q) + to_unsigned(1, 8));
+            cnt_d <= std_logic_vector(unsigned(cnt_q) + to_unsigned(1, 8));
           end if;
 
         -- ~> we already wrote the first word here
-        when WRITE =>
+        when STATE_WRITE =>
+
           axi_w_ready(t) <= '1';
 
           -- consume a word here
           if (axi_w_valid(t) = '1') then
-            req_int <= '1';
-            we_int  <= '1';
+            req_int    <= '1';
+            we_int     <= '1';
             v_addr_int := next_address(req_addr_q, ax_req_q.len, ax_req_q.size, ax_req_q.burst);
             -- save the request address for the next cycle
             req_addr_d <= v_addr_int;
             -- increment beat counter
-            cnt_d      <= std_logic_vector(unsigned(cnt_q) + to_unsigned(1, 8));
+            cnt_d <= std_logic_vector(unsigned(cnt_q) + to_unsigned(1, 8));
 
             if (axi_w_last(t) = '1') then
-              state_d <= SEND_B;
+              state_d <= STATE_SEND_B;
             end if;
           end if;
 
         -- ~> send a write acknowledge back
-        when SEND_B =>
+        when STATE_SEND_B =>
+
           axi_b_valid(t) <= '1';
           axi_b_id(t)    <= ax_req_q.id;
+
           if (axi_b_ready(t) = '1') then
-            state_d <= IDLE;
+            state_d <= STATE_IDLE;
           end if;
 
         when others =>
-          state_d <= IDLE;
+
+          state_d <= STATE_IDLE;
+
       end case;
 
       addr_int      <= v_addr_int;
       axi_r_last(t) <= v_axi_r_last;
-    end process;
+
+    end process p_transaction_decode;
 
     -- Registers
-    processing_1 : process (clk_i, rst_ni)
+    -- Register request metadata, address and burst state on each rising edge.
+    p_transaction_state : process (clk_i, rst_ni)
     begin
+
       if (rst_ni = '0') then
-        state_q    <= IDLE;
+        state_q    <= STATE_IDLE;
         ax_req_q   <= AX_REQ_ZERO;
         req_addr_q <= (others => '0');
         cnt_q      <= (others => '0');
@@ -391,13 +432,14 @@ begin
         req_addr_q <= req_addr_d;
         cnt_q      <= cnt_d;
       end if;
-    end process;
 
-    mpram_generic_axi4 : peripheral_mpram_generic_axi4
+    end process p_transaction_state;
+
+    u_memory : peripheral_mpram_generic_axi4 -- Connect this core's decoded request and byte strobes to its RAM.
       generic map (
         AXI_ADDR_WIDTH => MEM_ABITS,
         AXI_DATA_WIDTH => AXI_DATA_WIDTH
-        )
+      )
       port map (
         rst_ni => rst_ni,
         clk_i  => clk_i,
@@ -407,11 +449,12 @@ begin
 
         be_i => be_int,
 
-        addr_i => addr_int(MEM_ABITS+LOG_NR_BYTES-1 downto LOG_NR_BYTES),
+        addr_i => addr_int(MEM_ABITS + LOG_NR_BYTES - 1 downto LOG_NR_BYTES),
         data_i => data_o_int,
 
         data_o => data_i_int
-        );
-  end generate generating_0;
+      );
 
-end rtl;
+  end generate gen_core_ports;
+
+end architecture rtl;

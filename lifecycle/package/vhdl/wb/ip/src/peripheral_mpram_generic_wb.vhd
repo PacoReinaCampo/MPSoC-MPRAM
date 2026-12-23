@@ -41,43 +41,61 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_wb_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_wb_pkg.all;
+-- Store one port's data behind the Wishbone bus controller.
 
 entity peripheral_mpram_generic_wb is
   generic (
-    DEPTH   : integer := 256;
-    MEMFILE : string  := "";
+    -- Memory capacity in words.
+    DEPTH : integer := 256;
+    -- Reserved name for a memory initialization file.
+    MEMFILE : string := "";
 
+    -- Number of bits in a word address.
     AW : integer := integer(ceil(log2(real(DEPTH))));
+    -- Number of bits in a data word.
     DW : integer := 32
-    );
+  );
   port (
-    clk   : in  std_logic;
-    we    : in  std_logic_vector(3 downto 0);
-    din   : in  std_logic_vector(DW-1 downto 0);
-    waddr : in  std_logic_vector(AW-1 downto 0);
-    raddr : in  std_logic_vector(AW-1 downto 0);
-    dout  : out std_logic_vector(DW-1 downto 0)
-    );
-end peripheral_mpram_generic_wb;
+    -- Rising-edge clock.
+    clk : in    std_logic;
+    -- One enable for each of the four write byte lanes.
+    we : in    std_logic_vector(3 downto 0);
+    -- Payload to store on a write.
+    din : in    std_logic_vector(DW - 1 downto 0);
+    -- Word index for the write.
+    waddr : in    std_logic_vector(AW - 1 downto 0);
+    -- Word index for the read.
+    raddr : in    std_logic_vector(AW - 1 downto 0);
+    -- Selected memory word.
+    dout : out   std_logic_vector(DW - 1 downto 0)
+  );
+end entity peripheral_mpram_generic_wb;
+
+-- Implement the configured memory and its read path.
 
 architecture rtl of peripheral_mpram_generic_wb is
+
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal mem : std_logic_matrix(DEPTH-1 downto 0)(DW-1 downto 0);
+  -- Word storage indexed by the requested address.
+  signal mem : std_logic_matrix_t(DEPTH - 1 downto 0)(DW - 1 downto 0);
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
-  processing_0 : process (clk)
+  -- Apply the four byte enables and sample the addressed word on each rising edge.
+  p_memory_access : process (clk)
   begin
+
     if (rising_edge(clk)) then
       if (we(0) = '1') then
         mem(to_integer(unsigned(waddr)))(7 downto 0) <= din(7 downto 0);
@@ -93,8 +111,12 @@ begin
       end if;
       dout <= mem(to_integer(unsigned(raddr)));
     end if;
-  end process;
 
-  generating_0 : if (MEMFILE /= "") generate
-  end generate;
-end rtl;
+  end process p_memory_access;
+
+  -- Reserve the memory initialization hook for a nonempty file name.
+
+  gen_initialization : if gen_file_requested : (MEMFILE /= "") generate
+  end generate gen_initialization;
+
+end architecture rtl;

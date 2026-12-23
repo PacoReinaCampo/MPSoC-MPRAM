@@ -40,71 +40,101 @@
 --   Francisco Javier Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+
+-- Store one port's data behind the TileLink bus controller.
 
 entity peripheral_mpram_generic_tl is
   generic (
+    -- Number of bits in a word address.
     PLEN : integer := 10;
+    -- Number of bits in a data word.
     XLEN : integer := 64
-    );
+  );
   port (
-    rst : in std_logic;
-    clk : in std_logic;
+    -- Active-low asynchronous reset for the read register.
+    rst : in    std_logic;
+    -- Rising-edge clock.
+    clk : in    std_logic;
 
-    req_i  : in  std_logic;
-    we_i   : in  std_logic;
-    be_i   : in  std_logic_vector((XLEN+7)/8-1 downto 0);
-    addr_i : in  std_logic_vector(PLEN-1 downto 0);
-    data_i : in  std_logic_vector(XLEN-1 downto 0);
-    data_o : out std_logic_vector(XLEN-1 downto 0)
-    );
-end peripheral_mpram_generic_tl;
+    -- Qualifies requested memory transfers.
+    req_i : in    std_logic;
+    -- Selects writes when high.
+    we_i : in    std_logic;
+    -- One write enable per byte lane, ordered from least significant to most significant.
+    be_i : in    std_logic_vector((XLEN + 7) / 8 - 1 downto 0);
+    -- Word index for the addressed memory transfer.
+    addr_i : in    std_logic_vector(PLEN - 1 downto 0);
+    -- Payload to store on a write.
+    data_i : in    std_logic_vector(XLEN - 1 downto 0);
+    -- Registered output word.
+    data_o : out   std_logic_vector(XLEN - 1 downto 0)
+  );
+end entity peripheral_mpram_generic_tl;
+
+-- Implement the configured memory and its read path.
 
 architecture rtl of peripheral_mpram_generic_tl is
+
   ------------------------------------------------------------------------------
   -- Types
   ------------------------------------------------------------------------------
-  type type_memory_array is array (2**PLEN-1 downto 0) of std_logic_vector(XLEN-1 downto 0);
+  -- One data word for each addressable location.
+
+  type memory_array_t is array (2 ** PLEN - 1 downto 0) of std_logic_vector(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
   -- Memory Array
-  signal memory_array : type_memory_array;
+  -- Word storage indexed by the requested address.
+  signal memory_array : memory_array_t;
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
   -- write side
-  processing_0 : process (clk)
+  -- Write enabled byte lanes on a requested write. The final lane may be partial.
+  p_memory_write : process (clk)
   begin
+
     if (rising_edge(clk)) then
       if (req_i = '1' and we_i = '1') then
-        for i in 0 to (XLEN+7)/8 - 1 loop
-          if (be_i(i) = '1') then
-            if (i*8+8 > XLEN) then
-              memory_array(to_integer(unsigned(addr_i)))(XLEN-1 downto i*8) <= data_i(XLEN-1 downto i*8);
+
+        for byte_index in 0 to (XLEN + 7) / 8 - 1 loop
+
+          if (be_i(byte_index) = '1') then
+            if (byte_index * 8 + 8 > XLEN) then
+              memory_array(to_integer(unsigned(addr_i)))(XLEN - 1 downto byte_index * 8) <= data_i(XLEN - 1 downto byte_index * 8);
             else
-              memory_array(to_integer(unsigned(addr_i)))(i*8+7 downto i*8) <= data_i(i*8+7 downto i*8);
+              memory_array(to_integer(unsigned(addr_i)))(byte_index * 8 + 7 downto byte_index * 8) <= data_i(byte_index * 8 + 7 downto byte_index * 8);
             end if;
           end if;
+
         end loop;
+
       end if;
     end if;
-  end process;
+
+  end process p_memory_write;
 
   -- read side
 
   -- per Altera's recommendations. Prevents bypass logic
-  processing_1 : process (clk, rst)
+  -- Clear the read register on reset and sample the addressed word on each rising edge outside reset.
+  p_memory_read : process (clk, rst)
   begin
+
     if (rst = '0') then
       data_o <= (others => '0');
     elsif (rising_edge(clk)) then
       data_o <= memory_array(to_integer(unsigned(addr_i)));
     end if;
-  end process;
-end rtl;
+
+  end process p_memory_read;
+
+end architecture rtl;

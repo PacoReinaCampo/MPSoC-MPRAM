@@ -40,16 +40,21 @@
 
 import peripheral_axi4_pkg::*;
 
+// Provide an in-memory AXI4 target for the verification suite.
 module peripheral_design #(
+  // Configure AXI4 interface widths for this instance.
   parameter ID_WIDTH   = 4,
+  // Configure AXI4 interface widths for this instance.
   parameter ADDR_WIDTH = 32,
   parameter DATA_WIDTH = 32,
   parameter STRB_WIDTH = DATA_WIDTH / 8,
+  // Number of addressable data words.
   parameter MEM_DEPTH  = 64
 ) (
   // Global Signals
-  input  logic                  aclk,
-  input  logic                  aresetn,
+  // AXI clock and active-low asynchronous reset.
+  input logic aclk,
+  input logic aresetn,
 
   // Write Address Channel (AXI4)
   input  logic [  ID_WIDTH-1:0] awid,
@@ -73,10 +78,10 @@ module peripheral_design #(
   output logic                  wready,
 
   // Write Response Channel
-  output logic [  ID_WIDTH-1:0] bid,
-  output logic [           1:0] bresp,
-  output logic                  bvalid,
-  input  logic                  bready,
+  output logic [ID_WIDTH-1:0] bid,
+  output logic [         1:0] bresp,
+  output logic                bvalid,
+  input  logic                bready,
 
   // Read Address Channel (AXI4)
   input  logic [  ID_WIDTH-1:0] arid,
@@ -101,14 +106,17 @@ module peripheral_design #(
   input  logic                  rready
 );
 
-  localparam [1:0] W_IDLE = 2'b00;
-  localparam [1:0] W_DATA = 2'b01;
-  localparam [1:0] W_RESP = 2'b10;
+  // Write states cover address, data and response phases.
+  localparam [1:0] STATE_WRITE_IDLE = 2'b00;
+  localparam [1:0] STATE_WRITE_DATA = 2'b01;
+  localparam [1:0] STATE_WRITE_RESPONSE = 2'b10;
 
-  localparam [0:0] R_IDLE = 1'b0;
-  localparam [0:0] R_DATA = 1'b1;
+  // Read states track address acceptance and returning data beats.
+  localparam [0:0] STATE_READ_IDLE = 1'b0;
+  localparam [0:0] STATE_READ_DATA = 1'b1;
 
-  logic [DATA_WIDTH-1:0] memory [0:MEM_DEPTH-1];
+  // Word storage for transactions accepted by the bus interface.
+  logic [DATA_WIDTH-1:0] memory[0:MEM_DEPTH-1];
 
   // Write channel state
   logic [           1:0] w_state;
@@ -127,19 +135,23 @@ module peripheral_design #(
   logic [           7:0] r_cnt_q;
   logic [           1:0] r_burst_q;
 
-  assign awready = (w_state == W_IDLE);
-  assign wready  = (w_state == W_DATA);
-  assign arready = (r_state == R_IDLE);
+  // Index the complete array when clearing memory during reset.
+  integer reset_word_index;
+  // Select a byte lane during a strobed write.
+  integer write_byte_index;
 
-  integer i, b;
+  assign awready = (w_state == STATE_WRITE_IDLE);
+  assign wready  = (w_state == STATE_WRITE_DATA);
+  assign arready = (r_state == STATE_READ_IDLE);
 
   // Write FSM
-  always @(posedge aclk or negedge aresetn) begin
+  // Capture write requests, accept strobed burst data and return a write response.
+  always @(posedge aclk or negedge aresetn) begin : p_write_transfer
     if (!aresetn) begin
-      for (i = 0; i < MEM_DEPTH; i = i + 1) begin
-        memory[i] <= '0;
+      for (reset_word_index = 0; reset_word_index < MEM_DEPTH; reset_word_index = reset_word_index + 1) begin
+        memory[reset_word_index] <= '0;
       end
-      w_state   <= W_IDLE;
+      w_state   <= STATE_WRITE_IDLE;
       w_id_q    <= '0;
       w_addr_q  <= '0;
       w_len_q   <= '0;
@@ -151,7 +163,7 @@ module peripheral_design #(
       bvalid    <= 1'b0;
     end else begin
       case (w_state)
-        W_IDLE: begin
+        STATE_WRITE_IDLE: begin
           bvalid <= 1'b0;
           if (awvalid && awready) begin
             w_id_q    <= awid;
@@ -160,16 +172,16 @@ module peripheral_design #(
             w_cnt_q   <= 8'd0;
             w_burst_q <= awburst;
             w_err_q   <= (awaddr[ADDR_WIDTH-1:8] != '0);
-            w_state   <= W_DATA;
+            w_state   <= STATE_WRITE_DATA;
           end
         end
 
-        W_DATA: begin
+        STATE_WRITE_DATA: begin
           if (wvalid && wready) begin
             if (w_addr_q[ADDR_WIDTH-1:8] == '0) begin
-              for (b = 0; b < STRB_WIDTH; b = b + 1) begin
-                if (wstrb[b]) begin
-                  memory[w_addr_q[7:2]][8*b +: 8] <= wdata[8*b +: 8];
+              for (write_byte_index = 0; write_byte_index < STRB_WIDTH; write_byte_index = write_byte_index + 1) begin
+                if (wstrb[write_byte_index]) begin
+                  memory[w_addr_q[7:2]][8*write_byte_index+:8] <= wdata[8*write_byte_index+:8];
                 end
               end
             end else begin
@@ -178,10 +190,9 @@ module peripheral_design #(
 
             if (wlast || (w_cnt_q == w_len_q)) begin
               bid     <= w_id_q;
-              bresp   <= (w_err_q || (w_addr_q[ADDR_WIDTH-1:8] != '0))
-                         ? AXI_RESPONSE_DECODE_ERROR : AXI_RESPONSE_OKAY;
+              bresp   <= (w_err_q || (w_addr_q[ADDR_WIDTH-1:8] != '0)) ? AXI_RESPONSE_DECODE_ERROR : AXI_RESPONSE_OKAY;
               bvalid  <= 1'b1;
-              w_state <= W_RESP;
+              w_state <= STATE_WRITE_RESPONSE;
             end else begin
               w_cnt_q <= w_cnt_q + 8'd1;
               if (w_burst_q == AXI_BURST_TYPE_INCR) begin
@@ -191,14 +202,14 @@ module peripheral_design #(
           end
         end
 
-        W_RESP: begin
+        STATE_WRITE_RESPONSE: begin
           if (bvalid && bready) begin
             bvalid  <= 1'b0;
-            w_state <= W_IDLE;
+            w_state <= STATE_WRITE_IDLE;
           end
         end
 
-        default: w_state <= W_IDLE;
+        default: w_state <= STATE_WRITE_IDLE;
       endcase
     end
   end
@@ -206,9 +217,10 @@ module peripheral_design #(
   // Read FSM
   wire [ADDR_WIDTH-1:0] r_next_addr = (r_burst_q == AXI_BURST_TYPE_INCR) ? (r_addr_q + 32'd4) : r_addr_q;
 
-  always @(posedge aclk or negedge aresetn) begin
+  // Capture read requests and advance the burst when ready and valid are asserted.
+  always @(posedge aclk or negedge aresetn) begin : p_read_transfer
     if (!aresetn) begin
-      r_state   <= R_IDLE;
+      r_state   <= STATE_READ_IDLE;
       r_id_q    <= '0;
       r_addr_q  <= '0;
       r_len_q   <= '0;
@@ -221,7 +233,7 @@ module peripheral_design #(
       rvalid    <= 1'b0;
     end else begin
       case (r_state)
-        R_IDLE: begin
+        STATE_READ_IDLE: begin
           rvalid <= 1'b0;
           rlast  <= 1'b0;
           if (arvalid && arready) begin
@@ -240,16 +252,16 @@ module peripheral_design #(
             end
             rlast   <= (arlen == 8'd0);
             rvalid  <= 1'b1;
-            r_state <= R_DATA;
+            r_state <= STATE_READ_DATA;
           end
         end
 
-        R_DATA: begin
+        STATE_READ_DATA: begin
           if (rvalid && rready) begin
             if (r_cnt_q == r_len_q) begin
               rvalid  <= 1'b0;
               rlast   <= 1'b0;
-              r_state <= R_IDLE;
+              r_state <= STATE_READ_IDLE;
             end else begin
               r_cnt_q  <= r_cnt_q + 8'd1;
               r_addr_q <= r_next_addr;

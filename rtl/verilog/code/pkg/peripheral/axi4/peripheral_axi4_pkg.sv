@@ -38,9 +38,10 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-package peripheral_axi4_pkg;
+package peripheral_axi4_pkg;  // Define the AXI4 fields and encodings shared by the bus interfaces.
 
-  localparam AXI_ID_WIDTH   = 10;
+  // Default widths of the AXI bus fields used by these fixtures.
+  localparam AXI_ID_WIDTH = 10;
   localparam AXI_ADDR_WIDTH = 64;
   localparam AXI_DATA_WIDTH = 64;
   localparam AXI_STRB_WIDTH = 8;

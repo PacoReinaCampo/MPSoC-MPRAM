@@ -42,35 +42,43 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Connect the AHB4 target to the task-based test environment.
 module peripheral_testbench;
+  // Two-state bus clock starts low.
   bit hclk;
 
-  always #5 hclk = ~hclk;
+  // Generate a ten-time-unit bus clock.
+  always begin : p_bus_clock
+    #5 hclk = ~hclk;
+  end
 
-  peripheral_design_if vif (hclk);
+  // Connect the shared bus interface to the clock source.
+  peripheral_design_if u_bus (hclk);
 
-  peripheral_design dut (
-    .hclk     (vif.hclk),
-    .hresetn  (vif.hresetn),
-    .hsel     (vif.hsel),
-    .haddr    (vif.haddr),
-    .htrans   (vif.htrans),
-    .hwrite   (vif.hwrite),
-    .hsize    (vif.hsize),
-    .hburst   (vif.hburst),
-    .hprot    (vif.hprot),
-    .hmastlock(vif.hmastlock),
-    .hwdata   (vif.hwdata),
-    .hready   (vif.hready),
-    .hreadyout(vif.hreadyout),
-    .hresp    (vif.hresp),
-    .hrdata   (vif.hrdata)
+  // Route AHB4 pins between the test interface and the target.
+  peripheral_design u_dut (
+    .hclk     (u_bus.hclk),
+    .hresetn  (u_bus.hresetn),
+    .hsel     (u_bus.hsel),
+    .haddr    (u_bus.haddr),
+    .htrans   (u_bus.htrans),
+    .hwrite   (u_bus.hwrite),
+    .hsize    (u_bus.hsize),
+    .hburst   (u_bus.hburst),
+    .hprot    (u_bus.hprot),
+    .hmastlock(u_bus.hmastlock),
+    .hwdata   (u_bus.hwdata),
+    .hready   (u_bus.hready),
+    .hreadyout(u_bus.hreadyout),
+    .hresp    (u_bus.hresp),
+    .hrdata   (u_bus.hrdata)
   );
 
-  initial begin
+  // Trace the directed transfers and finish after the checks complete.
+  initial begin : p_run_transfers
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_testbench);
-    vif.run();
+    u_bus.run();
     $display("Peripheral tasks AHB4 template PASS");
     $finish;
   end

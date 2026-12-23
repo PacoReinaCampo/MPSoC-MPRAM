@@ -40,9 +40,12 @@
 
 import peripheral_apb4_pkg::*;
 
+// Share the APB4 clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic pclk
 );
+  // Bus reset, request and response signals.
   logic                  presetn;
   logic [PADDR_SIZE-1:0] paddr;
   logic [           2:0] pprot;
@@ -55,6 +58,7 @@ interface peripheral_design_if (
   logic [PDATA_SIZE-1:0] prdata;
   logic                  pslverr;
 
+  // Reset the bus and establish idle request levels.
   task automatic reset_bus;
     presetn = 1'b0;
     paddr   = '0;
@@ -69,13 +73,14 @@ interface peripheral_design_if (
     @(negedge pclk);
   endtask
 
-  task automatic access_word(
-    input logic [PADDR_SIZE-1:0] address,
-    input logic [PDATA_SIZE-1:0] value,
-    input logic [PSTRB_SIZE-1:0] strobe,
-    input bit                    write_word,
-    input bit                    expect_err
-  );
+  // Drive one APB access and check the response.
+  task automatic access_word(input logic [PADDR_SIZE-1:0] address,  // Address presented on the bus.
+                             input logic [PDATA_SIZE-1:0] value,  // Write data or expected read value.
+                             // Bus timing reference for the testbench.
+                             input logic [PSTRB_SIZE-1:0] strobe,  // Write enables for individual byte lanes.
+                             input bit write_word,  // Select a write when set.
+                             input bit expect_err);  // Expected error indication.
+    // Count cycles while waiting for completion.
     int cycles;
     bit responded;
 
@@ -103,8 +108,7 @@ interface peripheral_design_if (
           $fatal(1, "APB4 read at %h returned %h, expected %h", address, prdata, value);
       end
     end
-    if (!responded)
-      $fatal(1, "APB4 access at %h timed out", address);
+    if (!responded) $fatal(1, "APB4 access at %h timed out", address);
 
     @(negedge pclk);
     psel    = 1'b0;
@@ -112,7 +116,9 @@ interface peripheral_design_if (
     @(posedge pclk);
   endtask
 
+  // Run the directed APB4 transactions and response checks.
   task automatic run;
+    // Return the target to its reset state before the directed accesses.
     reset_bus();
     access_word(32'h0000_0004, 32'h1234_5678, 4'b1111, 1'b1, 1'b0);
     access_word(32'h0000_0008, 32'h96a5_5a69, 4'b1111, 1'b1, 1'b0);

@@ -43,27 +43,35 @@ import uvm_pkg::*;
 
 `include "peripheral_model.sv"
 
+// Connect the BackBone target to the UVM test environment.
 module peripheral_uvm_testbench;
+  // Two-state bus clock starts low.
   bit mclk;
 
-  always #5 mclk = ~mclk;
+  // Generate a ten-time-unit bus clock.
+  always begin : p_bus_clock
+    #5 mclk = ~mclk;
+  end
 
-  peripheral_design_if vif (mclk);
+  // Connect the shared bus interface to the clock source.
+  peripheral_design_if u_bus (mclk);
 
+  // Route BackBone pins between the test interface and the target.
   peripheral_design #(
     .BASE_ADDR(BB_BASE_ADDR)
-  ) dut (
-    .per_dout(vif.per_dout),
-    .mclk    (vif.mclk),
-    .per_addr(vif.per_addr),
-    .per_din (vif.per_din),
-    .per_en  (vif.per_en),
-    .per_we  (vif.per_we),
-    .puc_rst (vif.puc_rst)
+  ) u_dut (
+    .per_dout(u_bus.per_dout),
+    .mclk    (u_bus.mclk),
+    .per_addr(u_bus.per_addr),
+    .per_din (u_bus.per_din),
+    .per_en  (u_bus.per_en),
+    .per_we  (u_bus.per_we),
+    .puc_rst (u_bus.puc_rst)
   );
 
-  initial begin
-    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", vif);
+  // Publish the virtual interface before starting the UVM test.
+  initial begin : p_run_test
+    uvm_config_db#(virtual peripheral_design_if)::set(uvm_root::get(), "*", "vif", u_bus);
     $dumpfile("dump.vcd");
     $dumpvars(0, peripheral_uvm_testbench);
     run_test("peripheral_uvm_test");

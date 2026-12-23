@@ -40,54 +40,68 @@
 
 import peripheral_ahb4_pkg::*;
 
+// Provide an in-memory AHB4 target for the verification suite.
 module peripheral_design #(
+  // Address width in bits for the AHB address phase.
   parameter HADDR_WIDTH = 32,
+  // Width in bits of each AHB data transfer path.
   parameter HDATA_WIDTH = 32,
+  // Number of addressable data words.
   parameter MEM_DEPTH   = 64
 ) (
-  input  logic                   hclk,
-  input  logic                   hresetn,
+  // AHB clock and active-low asynchronous reset.
+  input logic hclk,
+  input logic hresetn,
 
-  input  logic                   hsel,
-  input  logic [HADDR_WIDTH-1:0] haddr,
-  input  logic [            1:0] htrans,
-  input  logic                   hwrite,
-  input  logic [            2:0] hsize,
-  input  logic [            2:0] hburst,
-  input  logic [            3:0] hprot,
-  input  logic                   hmastlock,
-  input  logic [HDATA_WIDTH-1:0] hwdata,
-  input  logic                   hready,
+  // Address phase selection, transfer type and access attributes.
+  input logic                   hsel,
+  input logic [HADDR_WIDTH-1:0] haddr,
+  input logic [            1:0] htrans,
+  input logic                   hwrite,
+  input logic [            2:0] hsize,
+  input logic [            2:0] hburst,
+  input logic [            3:0] hprot,
+  input logic                   hmastlock,
+  // Write data and the shared ready signal for advancing the transfer.
+  input logic [HDATA_WIDTH-1:0] hwdata,
+  input logic                   hready,
 
+  // Target completion, response status and read data.
   output logic                   hreadyout,
   output logic                   hresp,
   output logic [HDATA_WIDTH-1:0] hrdata
 );
 
-  logic [HDATA_WIDTH-1:0] memory [0:MEM_DEPTH-1];
+  // Word storage for transactions accepted by the bus interface.
+  logic [HDATA_WIDTH-1:0] memory[0:MEM_DEPTH-1];
 
+  // Retain the accepted address and control fields through the data phase.
   logic                   active_q;
   logic                   write_q;
   logic [HADDR_WIDTH-1:0] addr_q;
   logic [            2:0] size_q;
+  // Track the second cycle of an AHB error response.
   logic                   err_phase_q;
 
-  wire                    addr_req;
-  wire                    addr_oob;
-  wire  [            5:0] word_idx_in;
-  wire  [            5:0] word_idx_q;
+  // Qualify the address phase and decode current and registered word indices.
+  wire       addr_req;
+  wire       addr_oob;
+  wire [5:0] word_idx_in;
+  wire [5:0] word_idx_q;
+
+  // Index the complete array when clearing memory during reset.
+  integer reset_word_index;
 
   assign addr_req    = hsel && hready && (htrans == HTRANS_NONSEQ || htrans == HTRANS_SEQ);
   assign addr_oob    = (haddr[HADDR_WIDTH-1:8] != '0);
   assign word_idx_in = haddr[7:2];
   assign word_idx_q  = addr_q[7:2];
 
-  integer i;
-
-  always @(posedge hclk or negedge hresetn) begin
+  // Capture the address phase, update strobed bytes and respond during the data phase.
+  always @(posedge hclk or negedge hresetn) begin : p_bus_transfer
     if (!hresetn) begin
-      for (i = 0; i < MEM_DEPTH; i = i + 1) begin
-        memory[i] <= '0;
+      for (reset_word_index = 0; reset_word_index < MEM_DEPTH; reset_word_index = reset_word_index + 1) begin
+        memory[reset_word_index] <= '0;
       end
       active_q    <= 1'b0;
       write_q     <= 1'b0;
@@ -110,8 +124,8 @@ module peripheral_design #(
           case (size_q)
             HSIZE_BYTE: begin
               case (addr_q[1:0])
-                2'b00: memory[word_idx_q][ 7: 0] <= hwdata[ 7: 0];
-                2'b01: memory[word_idx_q][15: 8] <= hwdata[15: 8];
+                2'b00: memory[word_idx_q][7:0] <= hwdata[7:0];
+                2'b01: memory[word_idx_q][15:8] <= hwdata[15:8];
                 2'b10: memory[word_idx_q][23:16] <= hwdata[23:16];
                 2'b11: memory[word_idx_q][31:24] <= hwdata[31:24];
               endcase
@@ -120,7 +134,7 @@ module peripheral_design #(
               if (addr_q[1]) begin
                 memory[word_idx_q][31:16] <= hwdata[31:16];
               end else begin
-                memory[word_idx_q][15: 0] <= hwdata[15: 0];
+                memory[word_idx_q][15:0] <= hwdata[15:0];
               end
             end
             default: begin

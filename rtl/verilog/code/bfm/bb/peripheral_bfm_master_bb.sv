@@ -40,10 +40,11 @@
 
 import peripheral_bb_pkg::*;
 
+// Model a BackBone master that initializes its outputs on reset.
 module peripheral_bfm_master_bb (
   // Global Signals
-  input  logic                     mclk,      // Main system clock
-  input  logic                     puc_rst,   // Main system reset (high active)
+  input logic mclk,    // Main system clock
+  input logic puc_rst, // Main system reset (high active)
 
   // BackBone Bus (Master side)
   output logic [BB_ADDR_WIDTH-1:0] per_addr,  // Peripheral address (14-bit word address)
@@ -57,7 +58,8 @@ module peripheral_bfm_master_bb (
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge mclk or posedge puc_rst) begin
+  // Drive the bus outputs to the idle reset values.
+  always @(posedge mclk or posedge puc_rst) begin : p_master_reset
     if (puc_rst) begin
       per_addr <= {BB_ADDR_WIDTH{1'b0}};
       per_din  <= {BB_DATA_WIDTH{1'b0}};

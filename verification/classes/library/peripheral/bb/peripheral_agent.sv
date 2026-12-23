@@ -38,21 +38,27 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// BackBone test component. Group the transaction source, driver and bus monitor.
 class peripheral_agent;
+  // Connect the driver, monitor and generator through transaction mailboxes.
   peripheral_driver    driver;
   peripheral_monitor   monitor;
   peripheral_generator generator;
+  // Queue requests until the driver accepts them.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(virtual peripheral_design_if vif, mailbox #(peripheral_transaction) monitor_to_scoreboard);
+  // Connect the generator and driver to a shared queue.
+  function new(virtual peripheral_design_if vif,  // Shared bus pins driven and sampled by the test.
+               mailbox#(peripheral_transaction) monitor_to_scoreboard);  // Completed transfers awaiting comparison.
     generator_to_driver = new();
-    driver    = new(generator_to_driver, vif);
-    monitor   = new(monitor_to_scoreboard, vif);
-    generator = new(generator_to_driver);
+    driver              = new(generator_to_driver, vif);
+    monitor             = new(monitor_to_scoreboard, vif);
+    generator           = new(generator_to_driver);
   endfunction
 
+  // Run stimulus generation, bus driving and monitoring concurrently.
   task run();
-    fork
+    fork : blk_stimulus_and_monitor
       driver.run();
       monitor.run();
       generator.run();

@@ -70,7 +70,8 @@ class uvm_int_rsrc extends uvm_resource #(int);
 
   typedef uvm_int_rsrc this_subtype;
 
-  function new(string name, string s = "*");
+  function new(string name,  // Instance name.
+               string s = "*");
     super.new(name, s);
   endfunction
 
@@ -93,7 +94,8 @@ class uvm_string_rsrc extends uvm_resource #(string);
 
   typedef uvm_string_rsrc this_subtype;
 
-  function new(string name, string s = "*");
+  function new(string name,  // Instance name.
+               string s = "*");
     super.new(name, s);
   endfunction
 
@@ -114,7 +116,8 @@ class uvm_obj_rsrc extends uvm_resource #(uvm_object);
 
   typedef uvm_obj_rsrc this_subtype;
 
-  function new(string name, string s = "*");
+  function new(string name,  // Instance name.
+               string s = "*");
     super.new(name, s);
   endfunction
 
@@ -127,11 +130,14 @@ endclass
 //
 // specialization of uvm_resource #(T) for T = vector of bits
 //----------------------------------------------------------------------
-class uvm_bit_rsrc #(int unsigned N=1) extends uvm_resource #(bit[N-1:0]);
+class uvm_bit_rsrc #(
+  int unsigned N = 1
+) extends uvm_resource #(bit [N-1:0]);
 
   typedef uvm_bit_rsrc#(N) this_subtype;
 
-  function new(string name, string s = "*");
+  function new(string name,  // Instance name.
+               string s = "*");
     super.new(name, s);
   endfunction
 
@@ -150,11 +156,14 @@ endclass
 //
 // specialization of uvm_resource #T() for T = vector of bytes
 //----------------------------------------------------------------------
-class uvm_byte_rsrc #(int unsigned N=1) extends uvm_resource #(bit[7:0][N-1:0]);
+class uvm_byte_rsrc #(
+  int unsigned N = 1
+) extends uvm_resource #(bit [7:0][N-1:0]);
 
   typedef uvm_byte_rsrc#(N) this_subtype;
 
-  function new(string name, string s = "*");
+  function new(string name,  // Instance name.
+               string s = "*");
     super.new(name, s);
   endfunction
 
@@ -167,4 +176,3 @@ class uvm_byte_rsrc #(int unsigned N=1) extends uvm_resource #(bit[7:0][N-1:0]);
   `UVM_RESOURCE_GET_FCNS(bit[7:0][N-1:0])
 
 endclass
-

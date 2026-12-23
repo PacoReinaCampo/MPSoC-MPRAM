@@ -38,8 +38,10 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Load the Wishbone encodings before including the test environment.
 import peripheral_wb_pkg::*;
 
+// Compile the shared interface before its transaction and component classes.
 `include "peripheral_interface.sv"
 `include "peripheral_transaction.sv"
 `include "peripheral_generator.sv"

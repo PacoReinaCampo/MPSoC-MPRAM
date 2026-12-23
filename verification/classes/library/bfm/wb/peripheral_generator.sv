@@ -38,16 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Wishbone test component. Generate write and read requests for the driver.
 class peripheral_generator;
+  // Number of write and read pairs to generate.
   int count;
+  // Queue requests until the driver accepts them.
   mailbox #(peripheral_transaction) generator_to_driver;
 
-  function new(mailbox #(peripheral_transaction) generator_to_driver);
+  // Use the request queue shared with the driver.
+  function new(mailbox#(peripheral_transaction) generator_to_driver);
     this.generator_to_driver = generator_to_driver;
   endfunction
 
+  // Queue each write and the corresponding readback.
   task run();
-    peripheral_transaction wr_tr, rd_tr;
+    // Separate objects retain independent request fields for the write and readback.
+    peripheral_transaction wr_tr;
+    peripheral_transaction rd_tr;
     // Directed + constrained-random classic & partial-byte write/read pairs
     for (int i = 0; i < count; i++) begin
       wr_tr = new();
@@ -58,7 +65,7 @@ class peripheral_generator;
       wr_tr.bte      = BTE_LINEAR;
       generator_to_driver.put(wr_tr);
 
-      rd_tr = new();
+      rd_tr          = new();
       rd_tr.addr     = wr_tr.addr;
       rd_tr.wdata    = '0;
       rd_tr.strb     = 4'b1111;
@@ -69,7 +76,7 @@ class peripheral_generator;
     end
     // Constant-address burst write (2 beats) + readback (1 beat)
     for (int b = 0; b < 2; b++) begin
-      wr_tr = new();
+      wr_tr          = new();
       wr_tr.addr     = 32'h0000_0040;
       wr_tr.wdata    = (b == 0) ? 32'h1111_2222 : 32'h3333_4444;
       wr_tr.strb     = 4'b1111;
@@ -78,7 +85,7 @@ class peripheral_generator;
       wr_tr.is_write = 1'b1;
       generator_to_driver.put(wr_tr);
     end
-    rd_tr = new();
+    rd_tr          = new();
     rd_tr.addr     = 32'h0000_0040;
     rd_tr.wdata    = '0;
     rd_tr.strb     = 4'b1111;
@@ -88,7 +95,7 @@ class peripheral_generator;
     generator_to_driver.put(rd_tr);
     // Linear incrementing burst write/read (3 beats each)
     for (int b = 0; b < 3; b++) begin
-      wr_tr = new();
+      wr_tr          = new();
       wr_tr.addr     = 32'h0000_0050 + (b * 4);
       wr_tr.wdata    = 32'ha0a0_0001 + b;
       wr_tr.strb     = 4'b1111;
@@ -98,7 +105,7 @@ class peripheral_generator;
       generator_to_driver.put(wr_tr);
     end
     for (int b = 0; b < 3; b++) begin
-      rd_tr = new();
+      rd_tr          = new();
       rd_tr.addr     = 32'h0000_0050 + (b * 4);
       rd_tr.wdata    = '0;
       rd_tr.strb     = 4'b1111;
@@ -109,7 +116,7 @@ class peripheral_generator;
     end
     // Wrap-4 incrementing burst write/read (4 beats each)
     for (int b = 0; b < 4; b++) begin
-      wr_tr = new();
+      wr_tr          = new();
       wr_tr.addr     = 32'h0000_0060 + (((2 + b) % 4) * 4);
       wr_tr.wdata    = 32'hb0b0_0000 + ((2 + b) % 4);
       wr_tr.strb     = 4'b1111;
@@ -119,7 +126,7 @@ class peripheral_generator;
       generator_to_driver.put(wr_tr);
     end
     for (int b = 0; b < 4; b++) begin
-      rd_tr = new();
+      rd_tr          = new();
       rd_tr.addr     = 32'h0000_0060 + (((2 + b) % 4) * 4);
       rd_tr.wdata    = '0;
       rd_tr.strb     = 4'b1111;
@@ -129,7 +136,7 @@ class peripheral_generator;
       generator_to_driver.put(rd_tr);
     end
     // Out-of-range / unselected check
-    rd_tr = new();
+    rd_tr          = new();
     rd_tr.addr     = 32'h0000_0400;
     rd_tr.wdata    = '0;
     rd_tr.strb     = 4'b1111;

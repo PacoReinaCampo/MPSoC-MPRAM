@@ -38,8 +38,10 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Load the AHB4 encodings before including the test environment.
 import peripheral_ahb4_pkg::*;
 
+// Compile the shared interface before its transaction and component classes.
 `include "peripheral_interface.sv"
 `include "peripheral_uvm_sequence_item.sv"
 `include "peripheral_uvm_sequencer.sv"

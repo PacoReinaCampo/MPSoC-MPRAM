@@ -38,20 +38,23 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-package peripheral_apb4_pkg;
+package peripheral_apb4_pkg;  // Define the APB4 fields and encodings shared by the bus interfaces.
 
+  // Address, data and one-bit-per-byte strobe dimensions.
   localparam PADDR_SIZE = 32;
   localparam PDATA_SIZE = 32;
   localparam PSTRB_SIZE = PDATA_SIZE / 8;
 
   // PPROT
-  localparam [2:0] PPROT_NORMAL     = 3'b000;
+  // Protection encodings describe privilege, security and access type.
+  localparam [2:0] PPROT_NORMAL = 3'b000;
   localparam [2:0] PPROT_PRIVILEGED = 3'b001;
-  localparam [2:0] PPROT_NONSECURE  = 3'b010;
-  localparam [2:0] PPROT_INSTR      = 3'b100;
+  localparam [2:0] PPROT_NONSECURE = 3'b010;
+  localparam [2:0] PPROT_INSTR = 3'b100;
 
   // PSLVERR
-  localparam PSLVERR_OKAY  = 1'b0;
+  // Slave error bit distinguishes success from a failed APB transfer.
+  localparam PSLVERR_OKAY = 1'b0;
   localparam PSLVERR_ERROR = 1'b1;
 
   // Address Test

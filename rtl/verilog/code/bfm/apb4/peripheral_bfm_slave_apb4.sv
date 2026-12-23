@@ -38,6 +38,7 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Declare the APB4 slave bus interface for the testbench.
 module peripheral_bfm_slave_apb4 (
 
   // Global Signals

@@ -39,7 +39,7 @@
 //   Olof Kindgren <olof.kindgren@gmail.com>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_mpram_wb #(
+module peripheral_mpram_wb #(  // Map Wishbone transactions onto a separate memory port for each core.
   // Memory parameters
   parameter DEPTH   = 256,
   parameter MEMFILE = "",
@@ -48,11 +48,15 @@ module peripheral_mpram_wb #(
   parameter DW = 32,
   parameter AW = $clog2(DEPTH),
 
+  // Number of independent memory ports.
   parameter CORES_PER_TILE = 8
 ) (
+  // Rising-edge clock for burst, handshake and storage registers.
   input wb_clk_i,
+  // Active-high synchronous reset for the Wishbone transfer state.
   input wb_rst_i,
 
+  // Byte address and request fields for the individual Wishbone ports.
   input [CORES_PER_TILE-1:0][AW-1:0] wb_adr_i,
   input [CORES_PER_TILE-1:0][DW-1:0] wb_dat_i,
   input [CORES_PER_TILE-1:0][   3:0] wb_sel_i,
@@ -62,6 +66,7 @@ module peripheral_mpram_wb #(
   input [CORES_PER_TILE-1:0]         wb_cyc_i,
   input [CORES_PER_TILE-1:0]         wb_stb_i,
 
+  // Acknowledgment, error and data outputs for each port.
   output reg [CORES_PER_TILE-1:0]         wb_ack_o,
   output     [CORES_PER_TILE-1:0]         wb_err_o,
   output     [CORES_PER_TILE-1:0][DW-1:0] wb_dat_o
@@ -72,20 +77,36 @@ module peripheral_mpram_wb #(
   //////////////////////////////////////////////////////////////////////////////
 
   localparam CLASSIC_CYCLE = 1'b0;
-  localparam BURST_CYCLE   = 1'b1;
+  localparam BURST_CYCLE = 1'b1;
 
-  localparam READ  = 1'b0;
+  localparam READ = 1'b0;
   localparam WRITE = 1'b1;
 
-  localparam [2:0] CTI_CLASSIC      = 3'b000;
-  localparam [2:0] CTI_CONST_BURST  = 3'b001;
-  localparam [2:0] CTI_INC_BURST    = 3'b010;
+  localparam [2:0] CTI_CLASSIC = 3'b000;
+  localparam [2:0] CTI_CONST_BURST = 3'b001;
+  localparam [2:0] CTI_INC_BURST = 3'b010;
   localparam [2:0] CTI_END_OF_BURST = 3'b111;
 
-  localparam [1:0] BTE_LINEAR  = 2'd0;
-  localparam [1:0] BTE_WRAP_4  = 2'd1;
-  localparam [1:0] BTE_WRAP_8  = 2'd2;
+  localparam [1:0] BTE_LINEAR = 2'd0;
+  localparam [1:0] BTE_WRAP_4 = 2'd1;
+  localparam [1:0] BTE_WRAP_8 = 2'd2;
   localparam [1:0] BTE_WRAP_16 = 2'd3;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Variables
+  //////////////////////////////////////////////////////////////////////////////
+
+  // Registered Wishbone word address used for burst progression.
+  reg  [CORES_PER_TILE-1:0][AW-1:0] adr_r;
+  wire [CORES_PER_TILE-1:0][AW-1:0] next_adr;
+  wire [CORES_PER_TILE-1:0]         valid;
+  reg  [CORES_PER_TILE-1:0]         valid_r;
+  reg  [CORES_PER_TILE-1:0]         is_last_r;
+  wire [CORES_PER_TILE-1:0]         new_cycle;
+  wire [CORES_PER_TILE-1:0][AW-1:0] adr;
+  wire [CORES_PER_TILE-1:0]         ram_we;
+
+  genvar t;
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
@@ -113,14 +134,14 @@ module peripheral_mpram_wb #(
 
   function [31:0] wb_next_adr;
     input [31:0] adr_i;
-    input [ 2:0] cti_i;
-    input [ 1:0] bte_i;
+    input [2:0] cti_i;
+    input [1:0] bte_i;
 
     input integer dw;
 
-    reg     [31:0] adr;
+    reg [31:0] adr;
 
-    integer        shift;
+    integer shift;
     begin
       if (dw == 64) begin
         shift = 3;
@@ -145,39 +166,27 @@ module peripheral_mpram_wb #(
   endfunction
 
   //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
-
-  reg  [CORES_PER_TILE-1:0][AW-1:0] adr_r;
-  wire [CORES_PER_TILE-1:0][AW-1:0] next_adr;
-  wire [CORES_PER_TILE-1:0]         valid;
-  reg  [CORES_PER_TILE-1:0]         valid_r;
-  reg  [CORES_PER_TILE-1:0]         is_last_r;
-  wire [CORES_PER_TILE-1:0]         new_cycle;
-  wire [CORES_PER_TILE-1:0][AW-1:0] adr;
-  wire [CORES_PER_TILE-1:0]         ram_we;
-
-  genvar t;
-
-  //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   generate
+    // Replicate the bus decoding and storage for each attached core.
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
       assign valid[t] = wb_cyc_i[t] & wb_stb_i[t];
 
-      always @(posedge wb_clk_i) begin
+      // Register the burst-end indication from the cycle type.
+      always @(posedge wb_clk_i) begin : p_burst_end
         is_last_r[t] <= wb_is_last(wb_cti_i[t]);
       end
 
       assign new_cycle[t] = (valid[t] & !valid_r[t]) | is_last_r[t];
 
-      assign next_adr[t]  = wb_next_adr(adr_r[t], wb_cti_i[t], wb_bte_i[t], DW);
+      assign next_adr[t] = wb_next_adr(adr_r[t], wb_cti_i[t], wb_bte_i[t], DW);
 
-      assign adr[t]       = new_cycle[t] ? wb_adr_i[t] : next_adr[t];
+      assign adr[t] = new_cycle[t] ? wb_adr_i[t] : next_adr[t];
 
-      always @(posedge wb_clk_i) begin
+      // Register the address, validity and acknowledgment for the selected cycle.
+      always @(posedge wb_clk_i) begin : p_transfer_state
         adr_r[t]    <= adr[t];
         valid_r[t]  <= valid[t];
         // Ack generation
@@ -189,12 +198,12 @@ module peripheral_mpram_wb #(
         end
       end
 
-      assign ram_we[t]   = wb_we_i[t] & valid[t] & wb_ack_o[t];
+      assign ram_we[t] = wb_we_i[t] & valid[t] & wb_ack_o[t];
 
       // TO-DO:ck for burst address errors
       assign wb_err_o[t] = 1'b0;
 
-      peripheral_mpram_generic_wb #(
+      peripheral_mpram_generic_wb #(  // Connect this core's decoded request and byte strobes to its RAM.
         .DEPTH  (DEPTH / 4),
         .MEMFILE(MEMFILE),
 

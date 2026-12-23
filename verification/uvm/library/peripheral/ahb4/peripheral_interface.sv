@@ -38,9 +38,12 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Share the AHB4 clock, request pins and response pins.
 interface peripheral_design_if (
+  // Bus timing reference for the testbench.
   input logic hclk
 );
+  // Bus reset, request and response signals.
   logic        hresetn;
   logic        hsel;
   logic [31:0] haddr;

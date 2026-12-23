@@ -39,18 +39,29 @@
 //   Olof Kindgren <olof.kindgren@gmail.com>
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// Store one port's data behind the Wishbone bus controller.
 module peripheral_mpram_generic_wb #(
+  // Memory capacity in words.
   parameter DEPTH   = 256,
+  // File name to preload in simulation.
   parameter MEMFILE = "",
 
+  // Number of bits in a word address.
   parameter AW = $clog2(DEPTH),
+  // Number of bits in a data word.
   parameter DW = 32
 ) (
+  // Rising-edge clock.
   input               clk,
+  // One enable for each of the four write byte lanes.
   input      [   3:0] we,
+  // Payload to store on a write.
   input      [DW-1:0] din,
+  // Word index for the write.
   input      [AW-1:0] waddr,
+  // Word index for the read.
   input      [AW-1:0] raddr,
+  // Selected memory word.
   output reg [DW-1:0] dout
 );
 
@@ -58,13 +69,15 @@ module peripheral_mpram_generic_wb #(
   // Variables
   //////////////////////////////////////////////////////////////////////////////
 
+  // Word storage indexed by the requested address.
   reg [DW-1:0] mem[0:DEPTH-1]  /* verilator public */;
 
   //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
-  always @(posedge clk) begin
+  // Apply the four byte enables and sample the addressed word on each rising edge.
+  always @(posedge clk) begin : p_memory_access
     if (we[0]) begin
       mem[waddr][7:0] <= din[7:0];
     end
@@ -81,6 +94,7 @@ module peripheral_mpram_generic_wb #(
   end
 
   generate
+    // Load hexadecimal words at time zero when a file is configured.
     initial begin
       if (MEMFILE != "") begin
         $display("Preloading %m from %s", MEMFILE);

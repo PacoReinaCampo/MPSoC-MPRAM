@@ -38,13 +38,20 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
-module peripheral_mpram_axi4 #(
+module peripheral_mpram_axi4 #(  // Map AXI4 transactions onto a separate memory port for each core.
+  // AXI transaction identifier width in bits.
   parameter AXI_ID_WIDTH   = 10,
+  // AXI byte address width in bits.
   parameter AXI_ADDR_WIDTH = 64,
+  // AXI transfer payload width in bits.
   parameter AXI_DATA_WIDTH = 64,
+  // Number of write strobes per AXI data beat.
   parameter AXI_STRB_WIDTH = 8,
+  // Width reserved for AXI user sideband bits.
   parameter AXI_USER_WIDTH = 10,
+  // Word-address width used at the memory port.
   parameter MEM_ABITS      = 10,
+  // Number of independent memory ports.
   parameter CORES_PER_TILE = 8
 ) (
   input logic clk_i,  // Clock
@@ -64,6 +71,7 @@ module peripheral_mpram_axi4 #(
   input  logic [CORES_PER_TILE-1:0]                     axi_aw_valid,
   output logic [CORES_PER_TILE-1:0]                     axi_aw_ready,
 
+  // Read-address channel request fields and handshake, indexed by core.
   input  logic [CORES_PER_TILE-1:0][AXI_ID_WIDTH  -1:0] axi_ar_id,
   input  logic [CORES_PER_TILE-1:0][AXI_ADDR_WIDTH-1:0] axi_ar_addr,
   input  logic [CORES_PER_TILE-1:0][               7:0] axi_ar_len,
@@ -78,6 +86,7 @@ module peripheral_mpram_axi4 #(
   input  logic [CORES_PER_TILE-1:0]                     axi_ar_valid,
   output logic [CORES_PER_TILE-1:0]                     axi_ar_ready,
 
+  // Write-data channel payload, strobes and beat handshake.
   input  logic [CORES_PER_TILE-1:0][AXI_DATA_WIDTH-1:0] axi_w_data,
   input  logic [CORES_PER_TILE-1:0][AXI_STRB_WIDTH-1:0] axi_w_strb,
   input  logic [CORES_PER_TILE-1:0]                     axi_w_last,
@@ -85,6 +94,7 @@ module peripheral_mpram_axi4 #(
   input  logic [CORES_PER_TILE-1:0]                     axi_w_valid,
   output logic [CORES_PER_TILE-1:0]                     axi_w_ready,
 
+  // Read-data channel returns the ID, outcome and final beat.
   output logic [CORES_PER_TILE-1:0][AXI_ID_WIDTH  -1:0] axi_r_id,
   output logic [CORES_PER_TILE-1:0][AXI_DATA_WIDTH-1:0] axi_r_data,
   output logic [CORES_PER_TILE-1:0][               1:0] axi_r_resp,
@@ -93,6 +103,7 @@ module peripheral_mpram_axi4 #(
   output logic [CORES_PER_TILE-1:0]                     axi_r_valid,
   input  logic [CORES_PER_TILE-1:0]                     axi_r_ready,
 
+  // Write-response channel acknowledges the completed burst.
   output logic [CORES_PER_TILE-1:0][AXI_ID_WIDTH  -1:0] axi_b_id,
   output logic [CORES_PER_TILE-1:0][               1:0] axi_b_resp,
   output logic [CORES_PER_TILE-1:0][AXI_USER_WIDTH-1:0] axi_b_user,
@@ -109,37 +120,45 @@ module peripheral_mpram_axi4 #(
   // - a burst must not cross a 4KB address boundary
   // - early termination of bursts is not supported.
   localparam [1:0] FIXED = 2'b00;
-  localparam [1:0] INCR  = 2'b01;
-  localparam [1:0] WRAP  = 2'b10;
+  localparam [1:0] INCR = 2'b01;
+  localparam [1:0] WRAP = 2'b10;
 
+  // Number of byte-address bits below a memory word index.
   localparam LOG_NR_BYTES = $clog2(AXI_DATA_WIDTH / 8);
 
-  typedef struct packed {
+  typedef struct packed {  // Store the address and control fields for the active AXI burst.
     logic [AXI_ID_WIDTH  -1:0] id;
     logic [AXI_ADDR_WIDTH-1:0] addr;
-    logic [               7:0] len;
-    logic [               2:0] size;
-    logic [               1:0] burst;
+    logic [7:0]                len;
+    logic [2:0]                size;
+    logic [1:0]                burst;
   } ax_req_t;
 
-  typedef enum logic [2:0] {
-    IDLE,
-    READ,
-    WRITE,
-    SEND_B,
-    WAIT_WVALID
+  typedef enum logic [2:0] {  // Track the transfer phases from request through response.
+    STATE_IDLE,
+    STATE_READ,
+    STATE_WRITE,
+    STATE_SEND_B,
+    STATE_WAIT_WVALID
   } state_t;
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Elaboration index
+  //////////////////////////////////////////////////////////////////////////////
+
+  genvar t;
 
   //////////////////////////////////////////////////////////////////////////////
   // Functions
   //////////////////////////////////////////////////////////////////////////////
 
-  function automatic logic [AXI_ADDR_WIDTH-1:0] next_address(
-    input logic [AXI_ADDR_WIDTH-1:0] addr,
-    input logic [               7:0] len,
-    input logic [               2:0] size,
-    input logic [               1:0] burst
-  );
+  function automatic logic [AXI_ADDR_WIDTH-1:0]
+    next_address(  // Compute the next byte address from burst size, length and mode.
+    input logic [AXI_ADDR_WIDTH-1:0] addr,  // Previous beat's byte address.
+    input logic [7:0] len,  // Encoded beat count minus one.
+    input logic [2:0] size,  // Log base two of the transfer size in bytes.
+    input logic [1:0] burst  // Select fixed, incrementing or wrapped addressing.
+      );
     logic [AXI_ADDR_WIDTH-1:0] step;
     logic [AXI_ADDR_WIDTH-1:0] mask;
     logic [AXI_ADDR_WIDTH-1:0] next_addr;
@@ -157,22 +176,22 @@ module peripheral_mpram_axi4 #(
   endfunction
 
   //////////////////////////////////////////////////////////////////////////////
-  // Variables
-  //////////////////////////////////////////////////////////////////////////////
-
-  genvar t;
-
-  //////////////////////////////////////////////////////////////////////////////
   // Body
   //////////////////////////////////////////////////////////////////////////////
 
   generate
+    // Replicate the bus decoding and storage for each attached core.
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
-      state_t state_d, state_q;
-      ax_req_t ax_req_d, ax_req_q;
-      logic [AXI_ADDR_WIDTH-1:0] req_addr_d, req_addr_q;
-      logic [               7:0] cnt_d, cnt_q;
+      state_t                       state_d;
+      state_t                       state_q;
+      ax_req_t                      ax_req_d;
+      ax_req_t                      ax_req_q;
+      logic    [AXI_ADDR_WIDTH-1:0] req_addr_d;
+      logic    [AXI_ADDR_WIDTH-1:0] req_addr_q;
+      logic    [               7:0] cnt_d;
+      logic    [               7:0] cnt_q;
 
+      // Qualify the operation presented to the underlying memory port.
       logic                        req_int;
       logic                        we_int;
       logic [AXI_DATA_WIDTH/8-1:0] be_int;
@@ -180,6 +199,7 @@ module peripheral_mpram_axi4 #(
       logic [AXI_DATA_WIDTH  -1:0] data_i_int;
       logic [AXI_DATA_WIDTH  -1:0] data_o_int;
 
+      // Handshake and response signals generated by the channel state logic.
       logic                        aw_ready_int;
       logic                        ar_ready_int;
       logic                        w_ready_int;
@@ -194,6 +214,7 @@ module peripheral_mpram_axi4 #(
       logic [AXI_USER_WIDTH  -1:0] b_user_int;
       logic                        b_valid_int;
 
+      // Bus-facing request fields unpacked for this core.
       logic [AXI_ID_WIDTH  -1:0] aw_id_int;
       logic [AXI_ADDR_WIDTH-1:0] aw_addr_int;
       logic [               7:0] aw_len_int;
@@ -232,47 +253,48 @@ module peripheral_mpram_axi4 #(
       assign r_ready_int  = axi_r_ready[t];
       assign b_ready_int  = axi_b_ready[t];
 
-      always_comb begin
+      // Decode AXI transfers and compute the next transaction state and memory controls.
+      always_comb begin : p_transaction_decode
         // Transaction attributes
         // default assignments
-        state_d             = state_q;
-        ax_req_d            = ax_req_q;
-        req_addr_d          = req_addr_q;
-        cnt_d               = cnt_q;
+        state_d      = state_q;
+        ax_req_d     = ax_req_q;
+        req_addr_d   = req_addr_q;
+        cnt_d        = cnt_q;
         // Memory default assignments
-        data_o_int          = w_data_int;
-        be_int              = w_strb_int[AXI_DATA_WIDTH/8-1:0];
-        we_int              = 1'b0;
-        req_int             = 1'b0;
-        addr_int            = '0;
+        data_o_int   = w_data_int;
+        be_int       = w_strb_int[AXI_DATA_WIDTH/8-1:0];
+        we_int       = 1'b0;
+        req_int      = 1'b0;
+        addr_int     = '0;
         // AXI assignments
         // request
-        aw_ready_int        = 1'b0;
-        ar_ready_int        = 1'b0;
+        aw_ready_int = 1'b0;
+        ar_ready_int = 1'b0;
         // read response channel
-        r_valid_int         = 1'b0;
-        r_data_int          = data_i_int;
-        r_resp_int          = '0;
-        r_last_int          = 1'b0;
-        r_id_int            = ax_req_q.id;
-        r_user_int          = '0;
+        r_valid_int  = 1'b0;
+        r_data_int   = data_i_int;
+        r_resp_int   = '0;
+        r_last_int   = 1'b0;
+        r_id_int     = ax_req_q.id;
+        r_user_int   = '0;
         // slave write data channel
-        w_ready_int         = 1'b0;
+        w_ready_int  = 1'b0;
         // write response channel
-        b_valid_int         = 1'b0;
-        b_resp_int          = '0;
-        b_id_int            = '0;
-        b_user_int          = '0;
+        b_valid_int  = 1'b0;
+        b_resp_int   = '0;
+        b_id_int     = '0;
+        b_user_int   = '0;
 
         case (state_q)
-          IDLE: begin
+          STATE_IDLE: begin
             // Wait for a read or write
             // Read
             if (ar_valid_int) begin
               ar_ready_int = 1'b1;
               // sample ax
               ax_req_d     = {ar_id_int, ar_addr_int, ar_len_int, ar_size_int, ar_burst_int};
-              state_d      = READ;
+              state_d      = STATE_READ;
               // we can request the first address, this saves us time
               req_int      = 1'b1;
               addr_int     = ar_addr_int;
@@ -293,20 +315,20 @@ module peripheral_mpram_axi4 #(
                 req_int = 1'b1;
                 we_int  = 1'b1;
                 if (w_last_int) begin
-                  state_d = SEND_B;
+                  state_d = STATE_SEND_B;
                 end else begin
-                  state_d = WRITE;
+                  state_d = STATE_WRITE;
                 end
-                cnt_d   = 8'd1;
+                cnt_d = 8'd1;
                 // we still have to wait for the first w_valid to arrive
               end else begin
-                state_d = WAIT_WVALID;
+                state_d = STATE_WAIT_WVALID;
               end
             end
           end
 
           // ~> we are still missing a w_valid
-          WAIT_WVALID: begin
+          STATE_WAIT_WVALID: begin
             w_ready_int = 1'b1;
             addr_int    = ax_req_q.addr;
             // we can now make our first request
@@ -314,15 +336,15 @@ module peripheral_mpram_axi4 #(
               req_int = 1'b1;
               we_int  = 1'b1;
               if (w_last_int) begin
-                state_d = SEND_B;
+                state_d = STATE_SEND_B;
               end else begin
-                state_d = WRITE;
+                state_d = STATE_WRITE;
               end
-              cnt_d   = 8'd1;
+              cnt_d = 8'd1;
             end
           end
 
-          READ: begin
+          STATE_READ: begin
             // keep request to memory high
             req_int     = 1'b1;
             addr_int    = req_addr_q;
@@ -338,7 +360,7 @@ module peripheral_mpram_axi4 #(
               // we need to change the address here for the upcoming request
               // we sent the last byte -> go back to idle
               if (r_last_int) begin
-                state_d = IDLE;
+                state_d = STATE_IDLE;
                 // we already got everything
                 req_int = 1'b0;
               end
@@ -350,36 +372,36 @@ module peripheral_mpram_axi4 #(
           end
 
           // ~> we already wrote the first word here
-          WRITE: begin
+          STATE_WRITE: begin
             w_ready_int = 1'b1;
 
             // consume a word here
             if (w_valid_int) begin
-              req_int = 1'b1;
-              we_int  = 1'b1;
-              addr_int = next_address(req_addr_q, ax_req_q.len, ax_req_q.size, ax_req_q.burst);
+              req_int    = 1'b1;
+              we_int     = 1'b1;
+              addr_int   = next_address(req_addr_q, ax_req_q.len, ax_req_q.size, ax_req_q.burst);
               // save the request address for the next cycle
               req_addr_d = addr_int;
               // increment beat counter
               cnt_d      = cnt_q + 8'd1;
 
               if (w_last_int) begin
-                state_d = SEND_B;
+                state_d = STATE_SEND_B;
               end
             end
           end
 
           // ~> send a write acknowledge back
-          SEND_B: begin
+          STATE_SEND_B: begin
             b_valid_int = 1'b1;
             b_id_int    = ax_req_q.id;
             if (b_ready_int) begin
-              state_d = IDLE;
+              state_d = STATE_IDLE;
             end
           end
 
           default: begin
-            state_d = IDLE;
+            state_d = STATE_IDLE;
           end
         endcase
       end
@@ -399,9 +421,10 @@ module peripheral_mpram_axi4 #(
       assign axi_b_valid[t]  = b_valid_int;
 
       // Registers
-      always_ff @(posedge clk_i or negedge rst_ni) begin
+      // Register request metadata, address and burst state on each rising edge.
+      always_ff @(posedge clk_i or negedge rst_ni) begin : p_transaction_state
         if (~rst_ni) begin
-          state_q    <= IDLE;
+          state_q    <= STATE_IDLE;
           ax_req_q   <= '0;
           req_addr_q <= '0;
           cnt_q      <= '0;
@@ -413,10 +436,10 @@ module peripheral_mpram_axi4 #(
         end
       end
 
-      peripheral_mpram_generic_axi4 #(
+      peripheral_mpram_generic_axi4 #(  // Connect this core's decoded request and byte strobes to its RAM.
         .AXI_ADDR_WIDTH(MEM_ABITS),
         .AXI_DATA_WIDTH(AXI_DATA_WIDTH)
-      ) mpram_generic_axi4 (
+      ) u_memory (
         .rst_ni(rst_ni),
         .clk_i (clk_i),
 

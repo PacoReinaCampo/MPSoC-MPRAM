@@ -40,47 +40,54 @@
 --   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-use ieee.math_real.all;
+  use ieee.std_logic_1164.all;
+  use ieee.numeric_std.all;
+  use ieee.math_real.all;
+  use work.vhdl_pkg.all;
+  use work.peripheral_ahb4_pkg.all;
 
-use work.vhdl_pkg.all;
-use work.peripheral_ahb4_pkg.all;
-
-entity peripheral_mpram_ahb4 is
+entity peripheral_mpram_ahb4 is -- Map AHB4 transactions onto a separate memory port for each core.
   generic (
-    MEM_SIZE          : integer := 256;  -- Memory in Bytes
-    MEM_DEPTH         : integer := 256;  -- Memory depth
-    PLEN              : integer := 64;
+    MEM_SIZE  : integer := 256; -- Memory in Bytes
+    MEM_DEPTH : integer := 256; -- Memory depth
+    -- Bus byte-address width in bits.
+    PLEN : integer := 64;
+    -- Memory data word width in bits.
     XLEN              : integer := 64;
     TECHNOLOGY        : string  := "GENERIC";
     REGISTERED_OUTPUT : string  := "NO";
 
+    -- Number of independent memory ports.
     CORES_PER_TILE : integer := 8
-    );
+  );
   port (
-    HRESETn : in std_logic;
-    HCLK    : in std_logic;
+    -- Asynchronously releases a stalled response when asserted low.
+    hreset_n : in    std_logic;
+    -- Clock for AHB address, data and response phases.
+    hclk : in    std_logic;
 
     -- AHB Slave Interfaces (receive data from AHB Masters)
     -- AHB Masters connect to these ports
-    HSEL      : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HADDR     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
-    HWDATA    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-    HRDATA    : out std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-    HWRITE    : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HSIZE     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    HBURST    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(2 downto 0);
-    HPROT     : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(3 downto 0);
-    HTRANS    : in  std_logic_matrix(CORES_PER_TILE-1 downto 0)(1 downto 0);
-    HMASTLOCK : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HREADYOUT : out std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HREADY    : in  std_logic_vector(CORES_PER_TILE-1 downto 0);
-    HRESP     : out std_logic_vector(CORES_PER_TILE-1 downto 0)
-    );
-end peripheral_mpram_ahb4;
+    -- Select, address and transfer attributes are indexed by core.
+    hsel   : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    haddr  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(PLEN - 1 downto 0);
+    hwdata : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
+    -- Read data returned for each selected core.
+    hrdata : out   std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
+    hwrite : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    hsize  : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0);
+    -- Burst metadata and progress tracked for the requested transfer.
+    hburst    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(2 downto 0);
+    hprot     : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(3 downto 0);
+    htrans    : in    std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(1 downto 0);
+    hmastlock : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    hreadyout : out   std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    hready    : in    std_logic_vector(CORES_PER_TILE - 1 downto 0);
+    hresp     : out   std_logic_vector(CORES_PER_TILE - 1 downto 0)
+  );
+end entity peripheral_mpram_ahb4;
 
-architecture rtl of peripheral_mpram_ahb4 is
+architecture rtl of peripheral_mpram_ahb4 is -- Decode requests and connect each core's RAM.
 
   ------------------------------------------------------------------------------
   -- Components
@@ -90,151 +97,208 @@ architecture rtl of peripheral_mpram_ahb4 is
     generic (
       ABITS : integer := 10;
       DBITS : integer := 32
-      );
+    );
     port (
-      rst_ni : in std_logic;
-      clk_i  : in std_logic;
+      rst_ni : in    std_logic;
+      clk_i  : in    std_logic;
 
       -- Write side
-      waddr_i : in std_logic_vector(ABITS-1 downto 0);
-      din_i   : in std_logic_vector(DBITS-1 downto 0);
-      we_i    : in std_logic;
-      be_i    : in std_logic_vector((DBITS+7)/8-1 downto 0);
+      waddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      din_i   : in    std_logic_vector(DBITS - 1 downto 0);
+      we_i    : in    std_logic;
+      be_i    : in    std_logic_vector((DBITS + 7) / 8 - 1 downto 0);
 
       -- Read side
-      raddr_i : in  std_logic_vector(ABITS-1 downto 0);
-      dout_o  : out std_logic_vector(DBITS-1 downto 0)
-      );
+      raddr_i : in    std_logic_vector(ABITS - 1 downto 0);
+      dout_o  : out   std_logic_vector(DBITS - 1 downto 0)
+    );
   end component;
 
   ------------------------------------------------------------------------------
   -- Constants
   ------------------------------------------------------------------------------
-  constant BE_SIZE : integer := (XLEN+7)/8;
+  -- Number of byte-enable lanes per memory word.
+  constant BE_SIZE : integer := (XLEN + 7) / 8;
 
-  constant MEM_SIZE_DEPTH : integer := 8*MEM_SIZE/XLEN;
+  -- Convert the configured byte capacity to addressable words.
+  constant MEM_SIZE_DEPTH : integer := 8 * MEM_SIZE / XLEN;
   constant REAL_MEM_DEPTH : integer := maximum(MEM_DEPTH, MEM_SIZE_DEPTH);
-  constant MEM_ABITS      : integer := integer(ceil(log2(real(REAL_MEM_DEPTH))));
-  constant MEM_ABITS_LSB  : integer := integer(ceil(log2(real(BE_SIZE))));
+
+  -- Word-address width used at the memory port.
+  constant MEM_ABITS     : integer := integer(ceil(log2(real(REAL_MEM_DEPTH))));
+  constant MEM_ABITS_LSB : integer := integer(ceil(log2(real(BE_SIZE))));
 
   ------------------------------------------------------------------------------
   -- Variables
   ------------------------------------------------------------------------------
-  signal we         : std_logic_vector(CORES_PER_TILE-1 downto 0);
-  signal be         : std_logic_matrix(CORES_PER_TILE-1 downto 0)(BE_SIZE-1 downto 0);
-  signal waddr      : std_logic_matrix(CORES_PER_TILE-1 downto 0)(PLEN-1 downto 0);
-  signal contention : std_logic_vector(CORES_PER_TILE-1 downto 0);
-  signal ready      : std_logic_vector(CORES_PER_TILE-1 downto 0);
+  -- Registered per-core write enable for the AHB data phase.
+  signal we         : std_logic_vector(CORES_PER_TILE - 1 downto 0);
+  signal be         : std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(BE_SIZE - 1 downto 0);
+  signal waddr      : std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(PLEN - 1 downto 0);
+  signal contention : std_logic_vector(CORES_PER_TILE - 1 downto 0);
+  signal ready      : std_logic_vector(CORES_PER_TILE - 1 downto 0);
 
-  signal mem_contention     : std_logic_vector(CORES_PER_TILE-1 downto 0);
-  signal mem_contention_reg : std_logic_vector(CORES_PER_TILE-1 downto 0);
-  signal mem_dout           : std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-  signal din_dly            : std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
-  signal dout               : std_logic_matrix(CORES_PER_TILE-1 downto 0)(XLEN-1 downto 0);
+  signal mem_contention     : std_logic_vector(CORES_PER_TILE - 1 downto 0);
+  signal mem_contention_reg : std_logic_vector(CORES_PER_TILE - 1 downto 0);
+  signal mem_dout           : std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
+  signal din_dly            : std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
+  signal dout               : std_logic_matrix_t(CORES_PER_TILE - 1 downto 0)(XLEN - 1 downto 0);
 
   ------------------------------------------------------------------------------
   -- Functions
   ------------------------------------------------------------------------------
+
   function gen_be (
     hsize_s : std_logic_vector(2 downto 0);
-    haddr_s : std_logic_vector(PLEN-1 downto 0)
-    ) return std_logic_vector is
+    haddr_s : std_logic_vector(PLEN - 1 downto 0)
+  ) return std_logic_vector is
 
     variable full_be        : std_logic_vector(127 downto 0);
     variable haddr_masked   : std_logic_vector(6 downto 0);
     variable address_offset : std_logic_vector(6 downto 0);
 
-    variable gen_be_return : std_logic_vector(BE_SIZE-1 downto 0);
+    variable gen_be_return : std_logic_vector(BE_SIZE - 1 downto 0);
+
   begin
+
     -- get number of active lanes for a 1024bit databus (max width) for this HSIZE
     case (hsize_s) is
+
       when HSIZE_B1024 =>
+
         full_be := X"FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+
       when HSIZE_B512 =>
+
         full_be := X"0000000000000000FFFFFFFFFFFFFFFF";
+
       when HSIZE_B256 =>
+
         full_be := X"000000000000000000000000FFFFFFFF";
+
       when HSIZE_B128 =>
+
         full_be := X"0000000000000000000000000000FFFF";
+
       when HSIZE_DWORD =>
+
         full_be := X"000000000000000000000000000000FF";
+
       when HSIZE_WORD =>
+
         full_be := X"0000000000000000000000000000000F";
+
       when HSIZE_HWORD =>
+
         full_be := X"00000000000000000000000000000003";
+
       when others =>
+
         full_be := X"00000000000000000000000000000001";
+
     end case;
 
     -- What are the lesser bits in HADDR?
     case (XLEN) is
+
       when 1024 =>
+
         address_offset := "1111111";
+
       when 0512 =>
+
         address_offset := "0111111";
+
       when 0256 =>
+
         address_offset := "0011111";
+
       when 0128 =>
+
         address_offset := "0001111";
+
       when 0064 =>
+
         address_offset := "0000111";
+
       when 0032 =>
+
         address_offset := "0000011";
+
       when 0016 =>
+
         address_offset := "0000001";
+
       when others =>
+
         address_offset := "0000000";
+
     end case;
 
     -- generate masked address
     haddr_masked := haddr_s(6 downto 0) and address_offset;
 
     -- create byte-enable
-    gen_be_return := std_logic_vector(unsigned(full_be(BE_SIZE-1 downto 0)) sll to_integer(unsigned(haddr_masked)));
+    gen_be_return := std_logic_vector(unsigned(full_be(BE_SIZE - 1 downto 0)) sll to_integer(unsigned(haddr_masked)));
     return gen_be_return;
-  end gen_be;  -- gen_be
+
+  end gen_be; -- gen_be
 
 begin
+
   ------------------------------------------------------------------------------
   -- Module Body
   ------------------------------------------------------------------------------
 
-  generating_0 : for t in 0 to CORES_PER_TILE - 1 generate
+  -- Replicate the bus decoding and storage for each attached core.
+
+  -- Provide configured storage and request selection for each core.
+
+  gen_core_ports : for t in 0 to CORES_PER_TILE - 1 generate
     -- generate internal write signal
     -- This causes read/write contention, which is handled by memory
-    processing_0 : process (HCLK)
+    -- Register the write enable for each accepted AHB address phase.
+    p_write_enable : process (hclk)
     begin
-      if (rising_edge(HCLK)) then
-        if (HREADY(t) = '1') then
-          we(t) <= HSEL(t) and HWRITE(t) and to_stdlogic(HTRANS(t) /= HTRANS_BUSY) and to_stdlogic(HTRANS(t) /= HTRANS_IDLE);
+
+      if (rising_edge(hclk)) then
+        if (hready(t) = '1') then
+          we(t) <= hsel(t) and hwrite(t) and to_stdlogic(htrans(t) /= HTRANS_BUSY) and to_stdlogic(htrans(t) /= HTRANS_IDLE);
         else
           we(t) <= '0';
         end if;
       end if;
-    end process;
+
+    end process p_write_enable;
 
     -- decode Byte-Enables
-    processing_1 : process (HCLK)
+    -- Decode and register byte strobes from the transfer size and address.
+    p_write_strobes : process (hclk)
     begin
-      if (rising_edge(HCLK)) then
-        if (HREADY(t) = '1') then
-          be(t) <= gen_be(HSIZE(t), HADDR(t));
+
+      if (rising_edge(hclk)) then
+        if (hready(t) = '1') then
+          be(t) <= gen_be(hsize(t), haddr(t));
         end if;
       end if;
-    end process;
+
+    end process p_write_strobes;
 
     -- store write address
-    processing_2 : process (HCLK)
+    -- Capture the address before the write data phase.
+    p_write_address : process (hclk)
     begin
-      if (rising_edge(HCLK)) then
-        if (HREADY(t) = '1') then
-          waddr(t) <= HADDR(t);
+
+      if (rising_edge(hclk)) then
+        if (hready(t) = '1') then
+          waddr(t) <= haddr(t);
         end if;
       end if;
-    end process;
+
+    end process p_write_address;
 
     -- Is there read/write contention on the memory?
-    contention(t) <= to_stdlogic(waddr(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB) = HADDR(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB)) and we(t) and HSEL(t) and HREADY(t) and not HWRITE(t) and to_stdlogic(HTRANS(t) /= HTRANS_BUSY) and to_stdlogic(HTRANS(t) /= HTRANS_IDLE);
+    contention(t) <= to_stdlogic(waddr(t)(MEM_ABITS + MEM_ABITS_LSB - 1 downto MEM_ABITS_LSB) = haddr(t)(MEM_ABITS + MEM_ABITS_LSB - 1 downto MEM_ABITS_LSB)) and we(t) and hsel(t) and hready(t) and not hwrite(t) and to_stdlogic(htrans(t) /= HTRANS_BUSY) and to_stdlogic(htrans(t) /= HTRANS_IDLE);
 
     -- if all bytes were written contention is/can be handled by memory
     -- otherwise stall a cycle (forced by N3S)
@@ -245,73 +309,90 @@ begin
     -- Use two-port memory, due to pipelined AHB bus;
     --   the actual write to memory is 1 cycle late, causing read/write overlap
     -- This assumes there are input registers on the memory
-    mpram_generic_ahb4 : peripheral_mpram_generic_ahb4
+    u_memory : peripheral_mpram_generic_ahb4
       generic map (
         ABITS => MEM_ABITS,
         DBITS => XLEN
-        )
+      )
       port map (
-        rst_ni => HRESETn,
-        clk_i  => HCLK,
+        rst_ni => hreset_n,
+        clk_i  => hclk,
 
-        waddr_i => waddr(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB),
-        din_i   => HWDATA(t),
+        waddr_i => waddr(t)(MEM_ABITS + MEM_ABITS_LSB - 1 downto MEM_ABITS_LSB),
+        din_i   => hwdata(t),
         we_i    => we(t),
         be_i    => be(t),
 
-        raddr_i => HADDR(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB),
+        raddr_i => haddr(t)(MEM_ABITS + MEM_ABITS_LSB - 1 downto MEM_ABITS_LSB),
         dout_o  => mem_dout(t)
-        );
+      );
 
     -- Write-first bypass logic (integrated from 1r1w wrapper)
-    mem_contention(t) <= we(t) and to_stdlogic(HADDR(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB) = waddr(t)(MEM_ABITS+MEM_ABITS_LSB-1 downto MEM_ABITS_LSB)) and reduce_and(be(t));
+    mem_contention(t) <= we(t) and to_stdlogic(haddr(t)(MEM_ABITS + MEM_ABITS_LSB - 1 downto MEM_ABITS_LSB) = waddr(t)(MEM_ABITS + MEM_ABITS_LSB - 1 downto MEM_ABITS_LSB)) and reduce_and(be(t));
 
-    processing_3 : process (HCLK)
+    -- Delay the data and contention flag for write-forwarding.
+    p_write_bypass : process (hclk)
     begin
-      if (rising_edge(HCLK)) then
+
+      if (rising_edge(hclk)) then
         mem_contention_reg(t) <= mem_contention(t);
-        din_dly(t)            <= HWDATA(t);
+        din_dly(t)            <= hwdata(t);
       end if;
-    end process;
+
+    end process p_write_bypass;
 
     dout(t) <= din_dly(t) when (mem_contention_reg(t) = '1') else mem_dout(t);
 
     -- AHB bus response
-    HRESP(t) <= HRESP_OKAY;             -- always OK
+    hresp(t) <= HRESP_OKAY; -- always OK
 
-    generating_1 : if (REGISTERED_OUTPUT = "NO") generate
-      processing_4 : process (HCLK, HRESETn)
+    -- Select registered output or the direct read-data path.
+
+    gen_output_mode : if gen_direct_output : (REGISTERED_OUTPUT = "NO") generate
+      -- Drive ready from the contention check or asynchronously release stalls during reset.
+      p_ready_response : process (hclk, hreset_n)
       begin
-        if (HRESETn = '0') then
-          HREADYOUT(t) <= '1';
-        elsif (rising_edge(HCLK)) then
-          HREADYOUT(t) <= ready(t);
+
+        if (hreset_n = '0') then
+          hreadyout(t) <= '1';
+        elsif (rising_edge(hclk)) then
+          hreadyout(t) <= ready(t);
         end if;
-      end process;
 
-      HRDATA(t) <= dout(t);
-    else generate
-      processing_5 : process (HCLK, HRESETn)
+      end process p_ready_response;
+
+      hrdata(t) <= dout(t);
+    else gen_registered_output : generate
+      -- Insert a cycle for nonsequential reads in the registered output mode.
+      p_read_wait : process (hclk, hreset_n)
       begin
-        if (HRESETn = '0') then
-          HREADYOUT(t) <= '1';
-        elsif (rising_edge(HCLK)) then
-          if (HTRANS(t) = HTRANS_NONSEQ and HWRITE(t) = '0') then
-            HREADYOUT(t) <= '0';
+
+        if (hreset_n = '0') then
+          hreadyout(t) <= '1';
+        elsif (rising_edge(hclk)) then
+          if (htrans(t) = HTRANS_NONSEQ and hwrite(t) = '0') then
+            hreadyout(t) <= '0';
           else
-            HREADYOUT(t) <= '1';
+            hreadyout(t) <= '1';
           end if;
         end if;
-      end process;
 
-      processing_6 : process (HCLK)
+      end process p_read_wait;
+
+      -- Capture read data when the preceding AHB transfer can advance.
+      p_read_output : process (hclk)
       begin
-        if (rising_edge(HCLK)) then
-          if (HREADY(t) = '1') then
-            HRDATA(t) <= dout(t);
+
+        if (rising_edge(hclk)) then
+          if (hready(t) = '1') then
+            hrdata(t) <= dout(t);
           end if;
         end if;
-      end process;
-    end generate generating_1;
-  end generate generating_0;
-end rtl;
+
+      end process p_read_output;
+
+    end generate gen_output_mode;
+
+  end generate gen_core_ports;
+
+end architecture rtl;

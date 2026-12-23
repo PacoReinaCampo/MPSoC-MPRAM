@@ -46,19 +46,22 @@
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
 // 16-bit BackBone Bus Multi-Port RAM
-module peripheral_mpram_bb #(
-  parameter [14:0] BASE_ADDR      = peripheral_bb_pkg::BB_BASE_ADDR,  // Peripheral base byte address
-  parameter        MEM_SIZE       = 256,                              // Memory size in bytes
-  parameter        AW             = $clog2(MEM_SIZE/2),               // Word address width
-  parameter        DW             = peripheral_bb_pkg::BB_DATA_WIDTH, // Data bus width (16-bit)
+module peripheral_mpram_bb #(  // Map BackBone transactions onto a separate memory port for each core.
+  parameter [14:0] BASE_ADDR      = peripheral_bb_pkg::BB_BASE_ADDR,   // Peripheral base byte address
+  parameter        MEM_SIZE       = 256,                               // Memory size in bytes
+  parameter        AW             = $clog2(MEM_SIZE / 2),              // Word address width
+  parameter        DW             = peripheral_bb_pkg::BB_DATA_WIDTH,  // Data bus width (16-bit)
+  // Number of independent memory ports.
   parameter        CORES_PER_TILE = 8
 ) (
   output [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_DATA_WIDTH-1:0] per_dout,  // Peripheral data output
   input                                                             mclk,      // Main system clock
-  input  [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_ADDR_WIDTH-1:0] per_addr,  // Peripheral address (14-bit word address)
+  // Peripheral address (14-bit word address)
+  input  [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_ADDR_WIDTH-1:0] per_addr,
   input  [CORES_PER_TILE-1:0][peripheral_bb_pkg::BB_DATA_WIDTH-1:0] per_din,   // Peripheral data input
   input  [CORES_PER_TILE-1:0]                                       per_en,    // Peripheral enable (high active)
-  input  [CORES_PER_TILE-1:0][  peripheral_bb_pkg::BB_WE_WIDTH-1:0] per_we,    // Peripheral write enable (high active, byte strobes)
+  // Peripheral write enable (high active, byte strobes)
+  input  [CORES_PER_TILE-1:0][  peripheral_bb_pkg::BB_WE_WIDTH-1:0] per_we,
   input                                                             puc_rst    // Main system reset (high active)
 );
 
@@ -68,10 +71,10 @@ module peripheral_mpram_bb #(
 
   localparam BB_ADDR_WIDTH = peripheral_bb_pkg::BB_ADDR_WIDTH;
   localparam BB_DATA_WIDTH = peripheral_bb_pkg::BB_DATA_WIDTH;
-  localparam BB_WE_WIDTH   = peripheral_bb_pkg::BB_WE_WIDTH;
+  localparam BB_WE_WIDTH = peripheral_bb_pkg::BB_WE_WIDTH;
 
   localparam [BB_ADDR_WIDTH-1:0] BASE_WORD = BASE_ADDR[14:1];
-  localparam                     MEM_WORDS = MEM_SIZE / 2;
+  localparam MEM_WORDS = MEM_SIZE / 2;
 
   //////////////////////////////////////////////////////////////////////////////
   // Variables
@@ -79,6 +82,7 @@ module peripheral_mpram_bb #(
 
   genvar t;
 
+  // Select the per-core memory window before decoding access strobes.
   wire                     reg_sel    [CORES_PER_TILE];
   wire [BB_ADDR_WIDTH-1:0] word_offset[CORES_PER_TILE];
   wire [           AW-1:0] mem_addr   [CORES_PER_TILE];
@@ -92,23 +96,25 @@ module peripheral_mpram_bb #(
   //////////////////////////////////////////////////////////////////////////////
 
   generate
+    // Replicate the bus decoding and storage for each attached core.
     for (t = 0; t < CORES_PER_TILE; t = t + 1) begin : gen_port
       // 1) Address decoder
-      assign reg_sel[t]     = per_en[t] & (per_addr[t] >= BASE_WORD) & (per_addr[t] < (BASE_WORD + MEM_WORDS[BB_ADDR_WIDTH-1:0]));
+      assign reg_sel[t] = per_en[t] & (per_addr[t] >= BASE_WORD) &
+        (per_addr[t] < (BASE_WORD + MEM_WORDS[BB_ADDR_WIDTH-1:0]));
       assign word_offset[t] = per_addr[t] - BASE_WORD;
-      assign mem_addr[t]    = word_offset[t][AW-1:0];
+      assign mem_addr[t] = word_offset[t][AW-1:0];
 
       // 2) Read / byte-lane write enables
-      assign reg_read[t]    = ~(|per_we[t]);
-      assign reg_we[t]      = {reg_sel[t] & per_we[t][1], reg_sel[t] & per_we[t][0]};
-      assign reg_rd[t]      = reg_sel[t] & reg_read[t];
+      assign reg_read[t] = ~(|per_we[t]);
+      assign reg_we[t]   = {reg_sel[t] & per_we[t][1], reg_sel[t] & per_we[t][0]};
+      assign reg_rd[t]   = reg_sel[t] & reg_read[t];
 
       // 3) Generic 16-bit MPRAM storage
       peripheral_mpram_generic_bb #(
         .AW      (AW),
         .DW      (DW),
         .MEM_SIZE(MEM_SIZE)
-      ) mpram_generic_bb (
+      ) u_memory (
         .clk    (mclk),
         .puc_rst(puc_rst),
         .we     (reg_we[t]),

@@ -38,27 +38,33 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// AXI4 test component. Carry request fields and the observed bus response.
 class peripheral_uvm_sequence_item extends uvm_sequence_item;
-  rand bit [31:0] addr;
-  rand bit [31:0] wdata;
-  rand bit [3:0] strb;
-  bit                 is_write;
+  rand bit [31:0] addr;  // Address constrained by the test.
+  rand bit [31:0] wdata;  // Data to drive on a write.
+  rand bit [ 3:0] strb;  // Byte lanes enabled by the request.
+  // Direction and response fields for this transfer.
+  bit             is_write;
   bit      [31:0] rdata;
-  bit                 err;
+  bit             err;
 
+  // Pass the object name to UVM.
   function new(string name = "peripheral_uvm_sequence_item");
     super.new(name);
   endfunction
 
   `uvm_object_utils_begin(peripheral_uvm_sequence_item)
-    `uvm_field_int(addr,     UVM_ALL_ON)
-    `uvm_field_int(wdata,    UVM_ALL_ON)
-    `uvm_field_int(strb,     UVM_ALL_ON)
+    `uvm_field_int(addr, UVM_ALL_ON)
+    `uvm_field_int(wdata, UVM_ALL_ON)
+    `uvm_field_int(strb, UVM_ALL_ON)
     `uvm_field_int(is_write, UVM_ALL_ON)
-    `uvm_field_int(rdata,    UVM_ALL_ON)
-    `uvm_field_int(err,      UVM_ALL_ON)
+    `uvm_field_int(rdata, UVM_ALL_ON)
+    `uvm_field_int(err, UVM_ALL_ON)
   `uvm_object_utils_end
 
-  constraint addr_c { addr[1:0] == 2'b00; addr inside {[32'h0000_0000:32'h0000_003C]}; }
-  constraint strb_c { strb != '0; }
+  constraint addr_c {
+    addr[1:0] == 2'b00;
+    addr inside {[32'h0000_0000 : 32'h0000_003C]};
+  }
+  constraint strb_c {strb != '0;}
 endclass

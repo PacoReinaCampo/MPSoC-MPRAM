@@ -38,21 +38,27 @@
 // Author(s):
 //   Paco Reina Campo <pacoreinacampo@queenfield.tech>
 
+// AHB4 test component. Connect the test agent and the reference scoreboard.
 class peripheral_uvm_environment extends uvm_env;
   `uvm_component_utils(peripheral_uvm_environment)
+  // The monitor feeds the scoreboard through its analysis port.
   peripheral_uvm_agent      agent;
   peripheral_uvm_scoreboard scoreboard;
 
-  function new(string name = "environment", uvm_component parent = null);
+  // Register the instance name and parent with UVM.
+  function new(input string name = "environment",  // Instance name in the UVM hierarchy.
+               input uvm_component parent = null);  // Component that owns this instance.
     super.new(name, parent);
   endfunction
 
+  // Create the bus agent and reference scoreboard.
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     agent      = peripheral_uvm_agent::type_id::create("agent", this);
     scoreboard = peripheral_uvm_scoreboard::type_id::create("scoreboard", this);
   endfunction
 
+  // Connect the monitor to the scoreboard.
   function void connect_phase(uvm_phase phase);
     agent.monitor.item_collect_port.connect(scoreboard.item_collect_export);
   endfunction
